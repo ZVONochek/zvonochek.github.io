@@ -1,11 +1,11 @@
 // chat-push.js — Push и комнаты, живой фон для неоткрытых комнат
 // v44: вынесено из chat.js без изменения логики (строки 6086–6396 v43).
-import { b64u, codeAddrForScheme, deriveChatKeys, derivePinIkm, parseBlobHint, pubTagOf, tagBytesEq } from './crypto.js?v=47';
-import { decryptWithVault, getChatDevice } from './identity.js?v=47';
-import { kvAll } from './store.js?v=47';
-import { $, api, closeCurrent, cur, existingPushSub, initChatUI, loadRoom, maybeNotifyMessage, myProfile, note, openRoomBySeed, renderRoomList, roomSummaryCache, saveRoom, sendDialInfoIfNeeded, showChatScreen, wipeLocalRoom } from './chat.js?v=47';
-import { pairApi, redeemGreet, redeemJoin } from './chat-invite.js?v=47';
-import { fetchMissed } from './chat-delivery.js?v=47';
+import { b64u, codeAddrForScheme, deriveChatKeys, derivePinIkm, parseBlobHint, pubTagOf, tagBytesEq } from './crypto.js?v=48';
+import { decryptWithVault, getChatDevice } from './identity.js?v=48';
+import { kvAll } from './store.js?v=48';
+import { $, api, closeCurrent, cur, existingPushSub, initChatUI, loadRoom, maybeNotifyMessage, myProfile, note, openRoomBySeed, renderRoomList, roomSummaryCache, saveRoom, sendDialInfoIfNeeded, showChatScreen, wipeLocalRoom } from './chat.js?v=48';
+import { pairApi, redeemGreet, redeemJoin } from './chat-invite.js?v=48';
+import { fetchMissed } from './chat-delivery.js?v=48';
 
 // ---------- v38: push и комнаты ----------
 // Открыть комнату по префиксу id (из уведомления SW).

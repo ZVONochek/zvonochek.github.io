@@ -43,7 +43,7 @@ import {
   openCodeBlob,
   genP256KeyPair,
   deriveRoom,
-} from './crypto.js?v=47';
+} from './crypto.js?v=48';
 import {
   getPersonal,
   hasPersonal,
@@ -58,10 +58,10 @@ import {
   signWithKey,
   verifyChatSig,
   setOwnCert,
-} from './identity.js?v=47';
-import { kvGet, kvPut, kvDel, kvAll, kvPrefix, normalizeRoomRecord } from './store.js?v=47';
-import { getWorkerBase, setWorkerBase, DEFAULT_WORKER_URL } from './config.js?v=47';
-import { inboxRevoke } from './inbox.js?v=47';
+} from './identity.js?v=48';
+import { kvGet, kvPut, kvDel, kvAll, kvPrefix, normalizeRoomRecord } from './store.js?v=48';
+import { getWorkerBase, setWorkerBase, DEFAULT_WORKER_URL } from './config.js?v=48';
+import { inboxRevoke } from './inbox.js?v=48';
 import {
   commitLocal,
   mergeItems,
@@ -71,7 +71,7 @@ import {
   sameValue,
   shortDev,
   deviceLabelFromUA,
-} from './sync-core.js?v=47';
+} from './sync-core.js?v=48';
 
 const te = new TextEncoder();
 const td = new TextDecoder();

@@ -71,15 +71,15 @@ if (API) {
       sess.remote.addTrack(track);
       ensureTile(sess);
       if (track.kind === 'video' && sess.videoEl) {
-        sess.videoEl.srcObject = new MediaStream(sess.remote.getVideoTracks());
+        sess.videoEl.srcObject = sess.remote;
       }
       if (track.kind === 'audio') {
-        sess.audioSrc = API.attachGroupAudio(track);
-        if (!sess.audioSrc && sess.videoEl) {
-          // Фолбэк: звук прямо из плитки, если аудиотракт недоступен
-          sess.videoEl.muted = false;
+        if (sess.videoEl) {
+          // v48: звук играет сама плитка
+          sess.videoEl.muted = API.isDeafened();
           sess.videoEl.volume = API.isDeafened() ? 0 : Math.min(1, API.peerVol() / 100);
           sess.videoEl.srcObject = sess.remote;
+          sess.videoEl.play().catch(() => {});
         }
       }
       API.log(`Группа: медиа от ${sess.name}`);
@@ -248,11 +248,13 @@ if (API) {
   function refreshTracks() {
     for (const sess of sessions.values()) {
       if (!sess.pc) continue;
-      for (const sender of sess.pc.getSenders()) {
-        const kind = sender.track?.kind;
-        if (!kind) continue;
-        const fresh = API.local.getTracks().find((t) => t.kind === kind) || null;
-        if (sender.track !== fresh) sender.replaceTrack(fresh).catch(() => {});
+      for (const kind of ['audio', 'video']) {
+        const fresh = (kind === 'video' && API.screen) || API.local.getTracks().find((t) => t.kind === kind) || null;
+        const tr = sess.pc.getTransceivers().find((t) => !t.stopped && t.receiver.track?.kind === kind);
+        if (tr) {
+          if (tr.sender.track !== fresh) tr.sender.replaceTrack(fresh).catch(() => {});
+          if (fresh && tr.direction !== 'sendrecv') tr.direction = 'sendrecv';
+        } else if (fresh) sess.pc.addTrack(fresh, API.local);
       }
     }
     applyMeshCaps();

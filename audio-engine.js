@@ -1,7 +1,7 @@
 // audio-engine.js — Аудио-движок (Web Audio: громкость 0–200 %, VAD, компрессор, проверка микрофона) и эхоподавление «Авто»
 // v44: вынесено из app.js без изменения логики (строки 450–1020 v43).
-import { audioRoute, echoWanted } from './media-policy.js?v=47';
-import { $, S, audioC, log, route, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=47';
+import { audioRoute, echoWanted } from './media-policy.js?v=48';
+import { $, S, audioC, localTrack, log, route, setSendTrack, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=48';
 
 // ---------- Аудио-движок Discord (Web Audio API: 0-200% Gain, VAD, Compressor, Loopback) ----------
 export function ensureAudioEngine() {
@@ -71,7 +71,6 @@ export function ensureAudioEngine() {
     S.remoteGainNode.connect(S.remoteAnalyser);
     S.remoteAnalyser.connect(S.remoteDest);
     // Также подключаем к системному выходу по умолчанию (если не выбран кастомный sinkId)
-    if (!VOLUME_LOCKED) S.remoteAnalyser.connect(ctx.destination);
   }
   startMeterLoop();
   return S.audioCtx;
@@ -99,7 +98,17 @@ export const VOLUME_LOCKED = (() => {
 export function updateRemoteAudibility() {
   const vid = $('#remote');
   if (!vid) return;
-  const viaEngine = !VOLUME_LOCKED && !!(S.audioCtx && S.audioCtx.state === 'running' && S.remoteSource);
+  // v48: по умолчанию голос играет медиаэлемент (его видит эхоподавление);
+  // Web Audio — только для усиления выше 100 %. Мосту нужен выход графа.
+  const viaEngine = !VOLUME_LOCKED && S.audio.peerVol > 100 && !!(S.audioCtx && S.audioCtx.state === 'running' && S.remoteSource);
+  if (S.remoteAnalyser) {
+    try {
+      if (viaEngine || S.bridgeActive) S.remoteAnalyser.connect(S.audioCtx.destination);
+      else S.remoteAnalyser.disconnect(S.audioCtx.destination);
+    } catch {}
+  }
+  if (S.dev.spk) vid.setSinkId?.(S.dev.spk).catch(() => {});
+  document.querySelectorAll('#tiles video').forEach((v) => (v.muted = !!S.deafened));
   vid.muted = viaEngine || !!S.deafened;
   if (!vid.muted) vid.volume = Math.min(1, S.audio.peerVol / 100);
 }
@@ -163,6 +172,20 @@ export function liveProcTrack() {
   return t || null;
 }
 
+const micDirect = () => S.audio.inputMode === 'open' && S.audio.micVol === 100;
+function syncMicPath() {
+  const cur = localTrack('audio');
+  const raw = S.rawAudioTrack;
+  if (!cur || raw?.readyState !== 'live') return;
+  const want = micDirect() ? raw : liveProcTrack();
+  if (!want || want === cur) return;
+  raw.enabled = true;
+  want.enabled = S.micOn && !S.deafened;
+  S.local.removeTrack(cur);
+  S.local.addTrack(want);
+  setSendTrack('audio', want).catch(() => {});
+}
+
 export function attachMicToEngine(rawTrack) {
   S.rawAudioTrack = rawTrack;
   const ctx = ensureAudioEngine();
@@ -174,7 +197,7 @@ export function attachMicToEngine(rawTrack) {
     S.micSource = ctx.createMediaStreamSource(new MediaStream([rawTrack]));
     S.micSource.connect(S.hpFilter);
     const procTrack = liveProcTrack();
-    return procTrack || rawTrack;
+    return micDirect() ? rawTrack : procTrack || rawTrack;
   } catch {
     return rawTrack;
   }
@@ -191,16 +214,6 @@ export function attachRemoteToEngine() {
     S.remoteSource = ctx.createMediaStreamSource(new MediaStream(audioTracks));
     S.remoteSource.connect(S.remoteCompNode);
 
-    const outEl = $('#remoteAudioOut');
-    if (outEl && S.dev.spk && 'setSinkId' in HTMLMediaElement.prototype) {
-      // Если выбран конкретный динамик через setSinkId — выводим через remoteAudioOut
-      try { S.remoteAnalyser.disconnect(ctx.destination); } catch {}
-      outEl.srcObject = S.remoteDest.stream;
-      outEl.setSinkId(S.dev.spk).catch(() => {});
-      outEl.play().catch(() => {});
-    } else if (!VOLUME_LOCKED) {
-      try { S.remoteAnalyser.connect(ctx.destination); } catch {}
-    }
     // Приглушаем прямой звук из <video id="remote">, пока граф жив,
     // чтобы громкость регулировалась через GainNode (0-200%)
     updateRemoteAudibility();
@@ -234,6 +247,7 @@ export function persistSoon() {
 
 export function syncAudioParams() {
   persistSoon();
+  syncMicPath();
 
   if (S.hpFilter) S.hpFilter.frequency.value = S.audio.noise ? 85 : 20;
   if (S.micGainNode) S.micGainNode.gain.value = S.audio.micVol / 100;

@@ -227,6 +227,7 @@ const pcHook = () => {
 // v41: у Бориса «наушники» — названия устройств как у USB-гарнитуры на
 // Windows. В режиме «Авто» эхоподавление в наушниках выключается.
 const headphonesHook = () => {
+  localStorage.zvQ48 = '1'; // v48: проверяем режим «Авто», без разовой миграции
   const md = navigator.mediaDevices;
   const en = md.enumerateDevices.bind(md);
   md.enumerateDevices = async () => {

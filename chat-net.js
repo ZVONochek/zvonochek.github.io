@@ -1,10 +1,10 @@
 // chat-net.js — Транспортный менеджер, резервный канал и WebSocket
 // v44: вынесено из chat.js без изменения логики (строки 3173–3395 v43).
-import { CONFIG } from './config.js?v=47';
-import { ChatTransportManager, FallbackTransport } from './chat-transport.js?v=47';
-import { getChatNostrSecret } from './identity.js?v=47';
-import { $, ONLINE, api, chatBase, cur, putMsg, renderMembersList, renderPresence, roomMessages, saveRoom, status, workerBase } from './chat.js?v=47';
-import { applyPresence, applyReceipt, fetchMissed, ingest, sendReadAck } from './chat-delivery.js?v=47';
+import { CONFIG } from './config.js?v=48';
+import { ChatTransportManager, FallbackTransport } from './chat-transport.js?v=48';
+import { getChatNostrSecret } from './identity.js?v=48';
+import { $, ONLINE, api, chatBase, cur, putMsg, renderMembersList, renderPresence, roomMessages, saveRoom, status, workerBase } from './chat.js?v=48';
+import { applyPresence, applyReceipt, fetchMissed, ingest, sendReadAck } from './chat-delivery.js?v=48';
 
 // ---------- v28: транспортный менеджер и резервный канал ----------
 // Основной канал — воркер (WS + HTTP, поведение не менялось). При его

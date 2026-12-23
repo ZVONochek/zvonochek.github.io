@@ -1,12 +1,12 @@
-import { CONFIG, getWorkerBase, setWorkerBase, normalizeWorkerUrl, DEFAULT_WORKER_URL } from './config.js?v=47';
-import { newSecret, deriveRoom, safetyCode, safetyCodeBridge, b64u, seal, open as openSealed, genP256KeyPair, sha256hex } from './crypto.js?v=47';
-import { hasPersonal, getPersonal, ensurePersonal, signWithDevice, signWithKey, personalLinkOf, fpOfPubRaw, getChatDeviceEcdh, rotatePersonal, encryptWithVault, decryptWithVault, adminSigner, resetIdentityCache } from './identity.js?v=47';
-import { inboxRegister, inboxRing, inboxRingState, inboxAck, inboxAnswer, inboxCancel, inboxMissed, inboxMissedAck, inboxRetire, InboxListener } from './inbox.js?v=47';
-import { kvGet, kvPut, kvAll, kvDel, wipeDatabase } from './store.js?v=47';
-import { Signaling } from './signaling.js?v=47';
-import { ROUTE_SHORT, readCounters, deriveSample, bridgeSample, CallRecorder, journalDigest, plural } from './callstats.js?v=47';
-import { renderLiveStats, renderCallsDashboard, renderCallsList, renderContactsList } from './stats-ui.js?v=47';
-import { anonName, randomAnonName } from './anon-names.js?v=47';
+import { CONFIG, getWorkerBase, setWorkerBase, normalizeWorkerUrl, DEFAULT_WORKER_URL } from './config.js?v=48';
+import { newSecret, deriveRoom, safetyCode, safetyCodeBridge, b64u, seal, open as openSealed, genP256KeyPair, sha256hex } from './crypto.js?v=48';
+import { hasPersonal, getPersonal, ensurePersonal, signWithDevice, signWithKey, personalLinkOf, fpOfPubRaw, getChatDeviceEcdh, rotatePersonal, encryptWithVault, decryptWithVault, adminSigner, resetIdentityCache } from './identity.js?v=48';
+import { inboxRegister, inboxRing, inboxRingState, inboxAck, inboxAnswer, inboxCancel, inboxMissed, inboxMissedAck, inboxRetire, InboxListener } from './inbox.js?v=48';
+import { kvGet, kvPut, kvAll, kvDel, wipeDatabase } from './store.js?v=48';
+import { Signaling } from './signaling.js?v=48';
+import { ROUTE_SHORT, readCounters, deriveSample, bridgeSample, CallRecorder, journalDigest, plural } from './callstats.js?v=48';
+import { renderLiveStats, renderCallsDashboard, renderCallsList, renderContactsList } from './stats-ui.js?v=48';
+import { anonName, randomAnonName } from './anon-names.js?v=48';
 import {
   startDevices,
   hasOtherDevices,
@@ -16,17 +16,17 @@ import {
   rotateWithDevices,
   openAdminLink,
   SYNC_SETTINGS,
-} from './devices.js?v=47';
-import { VQ_CHOICES, deviceClass, captureTier, tierConstraints, rxCap, parseCap, videoEncoding, QLEVELS, audioCodecOrder, videoCodecOrder, CLASS_TEXT, sdpFirstCodec, audioRoute, echoWanted } from './media-policy.js?v=47';
-import { ensurePushSub, loadMissed, updatePushUI, initPushUi } from './push-ui.js?v=47';
-import { refreshPersonalUI, startInboxListener, initNumberAdmin } from './number-admin.js?v=47';
-import { callPeer, contactsLoad, openContactMenu, peerName, rememberPeer, renderContacts, shareBackOn, syncLocal, touchPeer, initContacts } from './contacts.js?v=47';
-import { adaptLoad, applyCodecPrefs, onViewChange, reapplyMediaLoad, sendRxCap, showBridgeSafety, showSafety, viewHidden, watchDeviceLoad, initMediaLoad } from './media-load.js?v=47';
-import { applyQuality, noteCodecs, startStats, initCallStatsUi } from './call-stats-ui.js?v=47';
-import { activateBridge, playBridgeVoice, playBridgeVoice2, stopBridge, upgradeBridge2, initBridge } from './bridge.js?v=47';
-import { applyMicProcessing, attachMicToEngine, attachRemoteToEngine, ensureAudioEngine, isProcTrack, paintEchoState, paintMicTest, recoverRemoteAudio, refreshAudioRoute, setEchoMode, stopMeterLoop, stopMicTest, syncAudioParams, toggleMicTest, initAudioEngine } from './audio-engine.js?v=47';
+} from './devices.js?v=48';
+import { VQ_CHOICES, deviceClass, captureTier, tierConstraints, rxCap, parseCap, videoEncoding, QLEVELS, audioCodecOrder, videoCodecOrder, CLASS_TEXT, sdpFirstCodec, audioRoute, echoWanted } from './media-policy.js?v=48';
+import { ensurePushSub, loadMissed, updatePushUI, initPushUi } from './push-ui.js?v=48';
+import { refreshPersonalUI, startInboxListener, initNumberAdmin } from './number-admin.js?v=48';
+import { callPeer, contactsLoad, openContactMenu, peerName, rememberPeer, renderContacts, shareBackOn, syncLocal, touchPeer, initContacts } from './contacts.js?v=48';
+import { adaptLoad, applyCodecPrefs, onViewChange, reapplyMediaLoad, sendRxCap, showBridgeSafety, showSafety, viewHidden, watchDeviceLoad, initMediaLoad } from './media-load.js?v=48';
+import { applyQuality, noteCodecs, startStats, initCallStatsUi } from './call-stats-ui.js?v=48';
+import { activateBridge, playBridgeVoice, playBridgeVoice2, stopBridge, upgradeBridge2, initBridge } from './bridge.js?v=48';
+import { applyMicProcessing, attachMicToEngine, attachRemoteToEngine, ensureAudioEngine, isProcTrack, paintEchoState, paintMicTest, recoverRemoteAudio, refreshAudioRoute, setEchoMode, stopMeterLoop, stopMicTest, syncAudioParams, toggleMicTest, initAudioEngine } from './audio-engine.js?v=48';
 
-export const APP_VERSION = 47;
+export const APP_VERSION = 48;
 export const APP_BUILD = '2026-11-01';
 // Версия разработки пишется из одного места: главная (бейдж и подпись),
 // экран подготовки, карточка подключения в начале звонка.
@@ -41,7 +41,7 @@ export const setBtnIcon = (sel, name) => setUse((typeof sel === 'string' ? $(sel
 
 // Регистрация Service Worker для быстрого старта и работы PWA
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=47').catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=48').catch(() => {});
 }
 
 // Автообновление: если на сайте вышла новая версия, а браузер держит старую из кэша — перезагружаемся.
@@ -58,6 +58,7 @@ fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
 
 const randHex = (n) =>
   [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const deviceTag = localStorage.zvDev || (localStorage.zvDev = Math.random().toString(36).slice(2, 12));
 export const selfId = sessionStorage.zvId || (sessionStorage.zvId = randHex(8));
 // Экземпляр участника. v41: новый на каждый вход в звонок (раньше — на загрузку
 // страницы). При быстром перезвоне без перезагрузки собеседник видел «того же»
@@ -122,6 +123,10 @@ try {
   }
 } catch {}
 
+// v48: один раз включаем шумодав и эхоподавление у всех
+try {
+  if (!localStorage.zvQ48) Object.assign(localStorage, { zvNoise: '1', zvEchoMode: 'on', zvQ48: '1' });
+} catch {}
 export const S = {
   secret: null,
   room: null,
@@ -502,6 +507,12 @@ async function getTrack(kind) {
     return st.getTracks()[0];
   } catch (e) {
     console.warn(kind, e);
+    if (kind === 'video' && S.dev.cam) {
+      // сохранённая камера недоступна — берём любую
+      S.dev.cam = '';
+      localStorage.removeItem('zvCam');
+      return getTrack(kind);
+    }
     return null;
   }
 }
@@ -517,8 +528,11 @@ async function startLocal() {
     });
   } catch {
     try {
-      st = await navigator.mediaDevices.getUserMedia({ audio: audioC() });
-      toast('Камера недоступна — включён аудио-режим');
+      if (S.camOn && S.dev.cam) {
+        st = await navigator.mediaDevices.getUserMedia({ audio: audioC(), video: videoC(true) }).catch(() => null);
+      }
+      if (!st) st = await navigator.mediaDevices.getUserMedia({ audio: audioC() });
+      if (!st.getVideoTracks().length) toast('Камера недоступна — включён аудио-режим');
     } catch {
       toast('Нет доступа к микрофону и камере');
     }
@@ -570,7 +584,7 @@ async function fillDevices(prefix = 'p') {
   }
 }
 
-async function setSendTrack(kind, track) {
+export async function setSendTrack(kind, track) {
   S.groupHook?.refreshTracks?.();
   if (!S.pc) return;
   const tr = S.pc.getTransceivers().find((t) => !t.stopped && t.receiver.track?.kind === kind);
@@ -637,7 +651,17 @@ function toggleDeafen() {
   toast(S.deafened ? 'Звук и микрофон отключены (Deafen)' : 'Звук включён');
 }
 
+let camBusy = false;
 async function toggleCam() {
+  if (camBusy) return;
+  camBusy = true;
+  try {
+    await switchCam();
+  } finally {
+    camBusy = false;
+  }
+}
+async function switchCam() {
   S.camOn = !S.camOn;
   if (!S.screenTrack) {
     const old = localTrack('video');
@@ -1055,6 +1079,11 @@ async function fetchTurnServers() {
     );
   }
   await Promise.all(jobs);
+  // v48: есть Cloudflare — остальные провайдеры не нужны
+  const cf = out
+    .map((s) => ({ ...s, urls: [].concat(s.urls).filter((u) => u.includes('turn.cloudflare.com') && !/:53(\?|$)/.test(u)) }))
+    .filter((s) => s.urls.length);
+  if (cf.length) out.splice(0, out.length, ...cf);
   S.turnDyn = out.length > 0;
   const stat = staticTurn();
   if (stat.length) {
@@ -1150,7 +1179,8 @@ async function join() {
     $('#btnJoin').disabled = false;
     return toast('Неверная ссылка');
   }
-  if (S.audio.netMode === 'relay') await ensureTurnLoaded('режим «только TURN» из прошлых настроек');
+  // v48: TURN готовим до создания соединения; ICE сам предпочтёт прямой путь
+  await Promise.race([ensureTurnLoaded('со старта звонка'), new Promise((r) => setTimeout(r, 3000))]);
   // v41: остатки прошлого звонка. Опоздавшее сообщение сигналинга (Nostr-реле
   // доставляют с задержкой в секунды) после «Положить трубку» создавало
   // соединение без микрофона, и при быстром перезвоне в ту же комнату оно
@@ -1283,7 +1313,7 @@ const bridgeOnlyFlag = () => (S.audio.netMode === 'bridge' ? 1 : undefined);
 function hello() {
   // bc: умеем ли мы в мост 2.0 (WebCodecs) — собеседник выберет формат под нас
   // vc: 'h264' — нам выгоден аппаратный H.264 (собеседник поставит его первым)
-  S.sig?.send({ type: 'hello', name: myName(), ver: APP_VERSION, bc: webCodecsBridgeSupported() ? 1 : 0, vc: S.hwPref || undefined, br: bridgeOnlyFlag() });
+  S.sig?.send({ type: 'hello', name: myName(), ver: APP_VERSION, dev: deviceTag, bc: webCodecsBridgeSupported() ? 1 : 0, vc: S.hwPref || undefined, br: bridgeOnlyFlag() });
 }
 
 // Аварийный аудио-мост через сигналинг (1.0 MediaRecorder, 2.0 WebCodecs Opus) — bridge.js (v44)
@@ -1352,6 +1382,14 @@ async function onSignal(m) {
       }
     }
   }
+  // v48: тот же собеседник зашёл заново (новая вкладка) — старую сессию убираем
+  if ((m.type === 'hello' || m.type === 'hi') && m.dev && S.peer?.dev === m.dev && S.peer.inst !== m.inst) {
+    S.dead.add(S.peer.inst);
+    S.roster.delete(S.peer.inst);
+    S.groupHook?.onPeerBye?.({ inst: S.peer.inst });
+    resetPC();
+    S.peer = null;
+  }
   // Групповой трафик: сообщения не от основного собеседника уходят в group.js.
   const isPrimaryPeer = S.peer && S.peer.id === m.from && S.peer.inst === m.inst;
   const primaryStale =
@@ -1389,7 +1427,7 @@ async function onSignal(m) {
       }
       if (S.peer) S.peer.vc = m.vc === 'h264' ? 'h264' : '';
       if (m.type === 'hello') {
-        S.sig?.send({ type: 'hi', to: m.from, toInst: m.inst, name: myName(), ver: APP_VERSION, bc: webCodecsBridgeSupported() ? 1 : 0, vc: S.hwPref || undefined, br: bridgeOnlyFlag() });
+        S.sig?.send({ type: 'hi', to: m.from, toInst: m.inst, name: myName(), ver: APP_VERSION, dev: deviceTag, bc: webCodecsBridgeSupported() ? 1 : 0, vc: S.hwPref || undefined, br: bridgeOnlyFlag() });
       }
       if ((m.ver || 0) !== APP_VERSION && !S.verWarned && (m.type === 'hello' || m.ver)) {
         S.verWarned = true;
@@ -1491,7 +1529,7 @@ function setPeer(m) {
   // v42: bc (умеет ли собеседник мост 2.0) берём сразу из того же hello/hi.
   // В режиме «только мост» activateBridge() вызывается прямо отсюда — раньше,
   // чем обработчик hello успевал записать bc, и мост всегда шёл как 1.0.
-  S.peer = { id: m.from, inst: m.inst, name: m.name || 'Собеседник', seen: Date.now(), vc: m.vc === 'h264' ? 'h264' : '', bridgeCodecs: m.bc === 1 };
+  S.peer = { dev: m.dev, id: m.from, inst: m.inst, name: m.name || 'Собеседник', seen: Date.now(), vc: m.vc === 'h264' ? 'h264' : '', bridgeCodecs: m.bc === 1 };
   S.polite = selfId < m.from;
   S.peerBridgeOnly = m.br === 1;
   S.peerDialect = 'plain';
@@ -1523,11 +1561,10 @@ function setPeer(m) {
     S.bridgeAutoTimer = setTimeout(() => {
       if (!S.joined || !S.peer || S.bridgeActive) return;
       const cs = S.pc?.connectionState;
-      const ice = S.pc?.iceConnectionState;
-      if (cs !== 'connected' && (cs === 'failed' || cs === 'disconnected' || ice === 'checking' || ice === 'failed')) {
+      if (cs !== 'connected') {
         activateBridge('Прямой P2P заблокирован или нет TURN — включён авто-мост через сигнал');
       }
-    }, 10000);
+    }, 25000);
   }
 }
 
@@ -1682,7 +1719,7 @@ function createPC() {
     // v42: вежливая сторона не начинает пересогласование, пока соединение не
     // поднялось: её offer мог прийти раньше её же answer (каналы сигнала
     // разные) и был бы отброшен как встречный. Догоняем по «connected».
-    if (S.polite && pc.connectionState !== 'connected') {
+    if (S.polite && !pc._wasUp) {
       if (S.renegPending !== pc) log('Пересогласование (своя камера/экран) — после соединения');
       S.renegPending = pc;
       return;
@@ -1946,6 +1983,7 @@ function onPcState(pc) {
   log('WebRTC соединение: ' + s);
   clearTimeout(S.restartTimer);
   if (s === 'connected') {
+    pc._wasUp = true;
     clearTimeout(S.watchdog);
     clearTimeout(S.bridgeAutoTimer);
     if (S.bridgeActive && S.audio.netMode !== 'bridge') {
@@ -1987,9 +2025,9 @@ function onPcState(pc) {
     );
   } else if (s === 'failed') {
     progress(80, 'Перезапуск ICE-маршрутов…');
-    if (S.peer && !S.bridgeActive) {
-      activateBridge('WebRTC P2P оборвался — включён резервный аудио-мост');
-    }
+    setTimeout(() => {
+      if (S.pc && S.peer && S.pc.connectionState !== 'connected') activateBridge('Связь не восстановилась — резервный аудио-мост');
+    }, 12000);
     // Звук уже держит мост — спокойно догружаем TURN и только потом restart.
     ensureTurnLoaded('ICE failed').finally(() => {
       if (S.pc === pc) restartIce();
@@ -2012,15 +2050,6 @@ function restartIce() {
 // direct не встанет. Лимиты TURN тратятся только когда без него никак.
 function deescalateToDirect() {
   if (!S.pc) return;
-  if (S.turnLoaded && S.audio.netMode !== 'relay') {
-    S.turnLoaded = false;
-    S.turnDyn = false;
-    S.ice = S.stunOnlyIce || [{ urls: CONFIG.STUN }];
-    S.hasTurn = false;
-    try { S.pc.setConfiguration(mainPcConfig()); } catch {}
-    log('Смена сети: сначала снова пробуем напрямую, TURN — только если direct не встанет');
-    armTurnTimer('после смены сети direct не встал');
-  }
   restartIce();
 }
 window.addEventListener('online', () => S.pc && S.callStart && deescalateToDirect());
@@ -2699,7 +2728,7 @@ async function openSettingsModal() {
   $('#sSpk', b).onchange = async (e) => {
     S.dev.spk = localStorage.zvSpk = e.target.value;
     $('#remote').setSinkId?.(e.target.value).catch(() => {});
-    $('#remoteAudioOut')?.setSinkId?.(e.target.value).catch(() => {});
+    syncAudioParams();
     attachRemoteToEngine();
     // v41: выбрали наушники или колонки — пересчитать эхоподавление.
     if (await refreshAudioRoute()) {
@@ -3484,6 +3513,7 @@ function attachGroupAudio(track) {
 window.ZVGroupAPI = {
   get sig() { return S.sig; },
   get local() { return S.local; },
+  get screen() { return S.screenTrack; },
   get selfId() { return selfId; },
   get inst() { return inst; },
   get joined() { return S.joined; },
