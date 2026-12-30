@@ -1,14 +1,14 @@
-import { updateRemoteAudibility } from './audio-engine.js?v=51';
-import { CONFIG, getWorkerBase, setWorkerBase, normalizeWorkerUrl, DEFAULT_WORKER_URL } from './config.js?v=51';
-import { TURN_RETRY_MS, splitTurn } from './turn-policy.js?v=51';
-import { newSecret, deriveRoom, safetyCode, safetyCodeBridge, b64u, seal, open as openSealed, genP256KeyPair, sha256hex } from './crypto.js?v=51';
-import { hasPersonal, getPersonal, ensurePersonal, signWithDevice, signWithKey, personalLinkOf, fpOfPubRaw, getChatDeviceEcdh, rotatePersonal, encryptWithVault, decryptWithVault, adminSigner, resetIdentityCache } from './identity.js?v=51';
-import { inboxRegister, inboxRing, inboxRingState, inboxAck, inboxAnswer, inboxCancel, inboxMissed, inboxMissedAck, inboxRetire, InboxListener } from './inbox.js?v=51';
-import { kvGet, kvPut, kvAll, kvDel, wipeDatabase } from './store.js?v=51';
-import { Signaling } from './signaling.js?v=51';
-import { ROUTE_SHORT, readCounters, deriveSample, bridgeSample, CallRecorder, journalDigest, plural } from './callstats.js?v=51';
-import { renderLiveStats, renderCallsDashboard, renderCallsList, renderContactsList } from './stats-ui.js?v=51';
-import { anonName, randomAnonName } from './anon-names.js?v=51';
+import { updateRemoteAudibility } from './audio-engine.js?v=54';
+import { CONFIG, getWorkerBase, setWorkerBase, normalizeWorkerUrl, DEFAULT_WORKER_URL } from './config.js?v=54';
+import { TURN_RETRY_MS, splitTurn } from './turn-policy.js?v=54';
+import { newSecret, deriveRoom, safetyCode, safetyCodeBridge, b64u, seal, open as openSealed, genP256KeyPair, sha256hex } from './crypto.js?v=54';
+import { hasPersonal, getPersonal, ensurePersonal, signWithDevice, signWithKey, personalLinkOf, fpOfPubRaw, getChatDeviceEcdh, rotatePersonal, encryptWithVault, decryptWithVault, adminSigner, resetIdentityCache } from './identity.js?v=54';
+import { inboxRegister, inboxRing, inboxRingState, inboxAck, inboxAnswer, inboxCancel, inboxMissed, inboxMissedAck, inboxRetire, InboxListener } from './inbox.js?v=54';
+import { kvGet, kvPut, kvAll, kvDel, wipeDatabase } from './store.js?v=54';
+import { Signaling } from './signaling.js?v=54';
+import { ROUTE_SHORT, readCounters, deriveSample, bridgeSample, CallRecorder, journalDigest, plural } from './callstats.js?v=54';
+import { renderLiveStats, renderCallsDashboard, renderCallsList, renderContactsList } from './stats-ui.js?v=54';
+import { anonName, randomAnonName } from './anon-names.js?v=54';
 import {
   startDevices,
   hasOtherDevices,
@@ -18,17 +18,17 @@ import {
   rotateWithDevices,
   openAdminLink,
   SYNC_SETTINGS,
-} from './devices.js?v=51';
-import { VQ_CHOICES, deviceClass, captureTier, tierConstraints, rxCap, parseCap, videoEncoding, QLEVELS, audioCodecOrder, videoCodecOrder, CLASS_TEXT, sdpFirstCodec, audioRoute, echoWanted } from './media-policy.js?v=51';
-import { ensurePushSub, loadMissed, updatePushUI, initPushUi } from './push-ui.js?v=51';
-import { refreshPersonalUI, startInboxListener, initNumberAdmin } from './number-admin.js?v=51';
-import { callPeer, contactsLoad, openContactMenu, peerName, rememberPeer, renderContacts, shareBackOn, syncLocal, touchPeer, initContacts } from './contacts.js?v=51';
-import { adaptLoad, applyCodecPrefs, onViewChange, reapplyMediaLoad, sendRxCap, showBridgeSafety, showSafety, viewHidden, watchDeviceLoad, initMediaLoad } from './media-load.js?v=51';
-import { applyQuality, noteCodecs, startStats, initCallStatsUi } from './call-stats-ui.js?v=51';
-import { activateBridge, playBridgeVoice, playBridgeVoice2, stopBridge, upgradeBridge2, initBridge, playout } from './bridge.js?v=51';
-import { applyMicProcessing, attachMicToEngine, attachRemoteToEngine, ensureAudioEngine, isProcTrack, paintEchoState, paintMicTest, recoverRemoteAudio, refreshAudioRoute, setEchoMode, stopMeterLoop, stopMicTest, syncAudioParams, toggleMicTest, initAudioEngine, syncVad } from './audio-engine.js?v=51';
+} from './devices.js?v=54';
+import { VQ_CHOICES, deviceClass, captureTier, tierConstraints, rxCap, parseCap, videoEncoding, QLEVELS, audioCodecOrder, videoCodecOrder, CLASS_TEXT, sdpFirstCodec, audioRoute, echoWanted } from './media-policy.js?v=54';
+import { ensurePushSub, loadMissed, updatePushUI, initPushUi } from './push-ui.js?v=54';
+import { refreshPersonalUI, startInboxListener, initNumberAdmin } from './number-admin.js?v=54';
+import { callPeer, contactsLoad, openContactMenu, peerName, rememberPeer, renderContacts, shareBackOn, syncLocal, touchPeer, initContacts } from './contacts.js?v=54';
+import { adaptLoad, applyCodecPrefs, onViewChange, reapplyMediaLoad, sendRxCap, showBridgeSafety, showSafety, viewHidden, watchDeviceLoad, initMediaLoad } from './media-load.js?v=54';
+import { applyQuality, noteCodecs, startStats, initCallStatsUi } from './call-stats-ui.js?v=54';
+import { activateBridge, playBridgeVoice, playBridgeVoice2, stopBridge, upgradeBridge2, initBridge, playout } from './bridge.js?v=54';
+import { applyMicProcessing, attachMicToEngine, attachRemoteToEngine, ensureAudioEngine, isProcTrack, paintEchoState, paintMicTest, recoverRemoteAudio, refreshAudioRoute, setEchoMode, stopMeterLoop, stopMicTest, syncAudioParams, toggleMicTest, initAudioEngine, syncVad } from './audio-engine.js?v=54';
 
-export const APP_VERSION = 51;
+export const APP_VERSION = 54;
 export const APP_BUILD = '2026-11-01';
 // Версия разработки пишется из одного места: главная (бейдж и подпись),
 // экран подготовки, карточка подключения в начале звонка.
@@ -43,7 +43,7 @@ export const setBtnIcon = (sel, name) => setUse((typeof sel === 'string' ? $(sel
 
 // Регистрация Service Worker для быстрого старта и работы PWA
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=51').catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=54').catch(() => {});
 }
 
 // Автообновление: если на сайте вышла новая версия, а браузер держит старую из кэша — перезагружаемся.

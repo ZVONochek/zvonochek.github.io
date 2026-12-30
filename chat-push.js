@@ -1,11 +1,11 @@
 // chat-push.js — Push и комнаты, живой фон для неоткрытых комнат
 // v44: вынесено из chat.js без изменения логики (строки 6086–6396 v43).
-import { b64u, codeAddrForScheme, deriveChatKeys, derivePinIkm, parseBlobHint, pubTagOf, tagBytesEq } from './crypto.js?v=51';
-import { decryptWithVault, getChatDevice } from './identity.js?v=51';
-import { kvAll } from './store.js?v=51';
-import { $, api, closeCurrent, cur, existingPushSub, initChatUI, loadRoom, maybeNotifyMessage, myProfile, note, openRoomBySeed, renderRoomList, roomSummaryCache, saveRoom, sendDialInfoIfNeeded, showChatScreen, wipeLocalRoom } from './chat.js?v=51';
-import { pairApi, redeemGreet, redeemJoin } from './chat-invite.js?v=51';
-import { fetchMissed } from './chat-delivery.js?v=51';
+import { b64u, codeAddrForScheme, deriveChatKeys, derivePinIkm, parseBlobHint, pubTagOf, tagBytesEq } from './crypto.js?v=54';
+import { decryptWithVault, getChatDevice } from './identity.js?v=54';
+import { kvAll } from './store.js?v=54';
+import { $, api, handleRemoteDeleted, closeCurrent, cur, existingPushSub, initChatUI, loadRoom, maybeNotifyMessage, myProfile, note, openRoomBySeed, renderRoomList, roomSummaryCache, saveRoom, sendDialInfoIfNeeded, showChatScreen, wipeLocalRoom } from './chat.js?v=54';
+import { pairApi, redeemGreet, redeemJoin } from './chat-invite.js?v=54';
+import { fetchMissed } from './chat-delivery.js?v=54';
 
 // ---------- v38: push и комнаты ----------
 // Открыть комнату по префиксу id (из уведомления SW).
@@ -58,7 +58,7 @@ export async function registerPushInRooms(sub) {
           body: { dev: device.devicePub, sub },
         });
         if (res.status === 410) {
-          await wipeLocalRoom(r.roomId, { silent: true });
+          await handleRemoteDeleted(r.roomId);
           continue;
         }
         if (res.status !== 200) continue;
@@ -194,7 +194,7 @@ export async function sweepOtherRoomsNow({ force = false, onlyPrefix = null } = 
     const res = await api(r.roomId, st.token, `/fetch?after=${after}`).catch(() => null);
     // v29: серверная копия удалена — стираем локальную молча (без тостов).
     if (res && res.status === 410) {
-      await wipeLocalRoom(r.roomId, { silent: true });
+      await handleRemoteDeleted(r.roomId);
       continue;
     }
     if (!res || res.status !== 200) continue;

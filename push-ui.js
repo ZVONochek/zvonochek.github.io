@@ -1,12 +1,12 @@
 // push-ui.js — Web Push: автоподписка, кнопки уведомлений и пропущенные звонки
 // v44: вынесено из app.js без изменения логики (строки 5349–5498 v43).
-import { anonName } from './anon-names.js?v=51';
-import { b64u, open as openSealed } from './crypto.js?v=51';
-import { getWorkerBase } from './config.js?v=51';
-import { inboxMissed, inboxMissedAck, inboxRegister } from './inbox.js?v=51';
-import { renderCallsList } from './stats-ui.js?v=51';
-import { $, S, fetchJson, toast } from './app.js?v=51';
-import { backOf, callPeer, contactsLoad, openContactMenu, rememberPeer } from './contacts.js?v=51';
+import { anonName } from './anon-names.js?v=54';
+import { b64u, open as openSealed } from './crypto.js?v=54';
+import { getWorkerBase } from './config.js?v=54';
+import { inboxMissed, inboxMissedAck, inboxPushTest, inboxRegister } from './inbox.js?v=54';
+import { renderCallsList } from './stats-ui.js?v=54';
+import { $, S, fetchJson, toast } from './app.js?v=54';
+import { backOf, callPeer, contactsLoad, openContactMenu, rememberPeer } from './contacts.js?v=54';
 
 // ---------- v38: Web Push — автоподписка и регистрация везде ----------
 // Раньше подписка жила только до перезагрузки (S.pushSub не восстанавливался),
@@ -63,12 +63,22 @@ export async function ensurePushSub({ interactive = false } = {}) {
     pushEnsuring = null;
   }
 }
+// v54: неудачную регистрацию повторяем с растущей паузой.
+let regTimer = 0;
+let regTry = 0;
 export async function registerPushEverywhere() {
   if (!S.pushSub) return;
   const base = getWorkerBase();
+  clearTimeout(regTimer);
   if (S.personal && S.personalRoom) {
-    await inboxRegister(base, S.personalRoom.topic, S.personal, S.pushSub).catch(() => {});
-    if (S.chatDialTopic) await inboxRegister(base, S.chatDialTopic, S.personal, S.pushSub).catch(() => {});
+    let ok = true;
+    for (const topic of [S.personalRoom.topic, S.chatDialTopic].filter(Boolean)) {
+      const r = await inboxRegister(base, topic, S.personal, S.pushSub).catch(() => null);
+      // 4xx (кроме 429) повтором не лечится
+      if (!r || r.status === 429 || r.status >= 500) ok = false;
+    }
+    if (ok) regTry = 0;
+    else regTimer = setTimeout(registerPushEverywhere, [5, 15, 60, 300][Math.min(regTry++, 3)] * 1000);
   }
   try {
     window.dispatchEvent(new CustomEvent('zv-push-sub', { detail: S.pushSub }));
@@ -132,7 +142,16 @@ export async function loadMissed() {
 }
 
 // Код, который в app.js выполнялся при загрузке: вызывается оттуда же, на прежнем месте.
+export async function testPush() {
+  const sub = await ensurePushSub({ interactive: true }).catch(() => null);
+  if (!sub || !S.personal || !S.personalRoom) return toast('Сначала включите «Мой номер» и уведомления');
+  await registerPushEverywhere();
+  const r = await inboxPushTest(getWorkerBase(), S.personalRoom.topic, S.personal).catch(() => null);
+  toast(r?.data?.sent ? 'Тест отправлен — уведомление должно прийти за несколько секунд' : 'Тест не отправлен: сервер ' + (r?.status || 'недоступен'));
+}
+
 export function initPushUi() {
+  $('#btnTestPush') && ($('#btnTestPush').onclick = testPush);
   window.__zvPush = {
     enable: () => ensurePushSub({ interactive: true }),
     ensure: () => ensurePushSub(),

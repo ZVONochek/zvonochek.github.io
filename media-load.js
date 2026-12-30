@@ -1,9 +1,9 @@
 // media-load.js — Нагрузка устройства → ступени видео, порядок кодеков, код сверки
 // v44: вынесено из app.js без изменения логики (строки 3402–3584 v43).
-import { audioCodecOrder, captureTier, rxCap, tierConstraints, videoCodecOrder } from './media-policy.js?v=51';
-import { safetyCode, safetyCodeBridge } from './crypto.js?v=51';
-import { $, S, loadOpts, localTrack, log, openModal, selfId, sendCtrl, toast } from './app.js?v=51';
-import { applyQuality } from './call-stats-ui.js?v=51';
+import { audioCodecOrder, captureTier, rxCap, tierConstraints, videoCodecOrder } from './media-policy.js?v=54';
+import { safetyCode, safetyCodeBridge } from './crypto.js?v=54';
+import { $, S, loadOpts, localTrack, log, openModal, selfId, sendCtrl, toast } from './app.js?v=54';
+import { applyQuality } from './call-stats-ui.js?v=54';
 
 // ---------- v37: нагрузка устройства → ступени видео (против нагрева) ----------
 // Chrome сообщает qualityLimitationReason='cpu', когда кодер не успевает.

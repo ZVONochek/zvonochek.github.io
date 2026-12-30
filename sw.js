@@ -1,48 +1,49 @@
 // ZVONochek Service Worker v47 — мгновенный старт, офлайн-оболочка и безопасные обновления
-const CACHE_NAME = 'zvonochek-v51';
+const CACHE_NAME = 'zvonochek-v54';
 const CORE = [
   './',
   './index.html',
-  './style.css?v=51',
-  './app.js?v=51',
-  './bridge.js?v=51',
-  './audio-route.js?v=51',
-  './bridge-queue.js?v=51',
-  './vad-worklet.js?v=51',
-  './turn-policy.js?v=51',
-  './audio-engine.js?v=51',
-  './call-stats-ui.js?v=51',
-  './media-load.js?v=51',
-  './contacts.js?v=51',
-  './number-admin.js?v=51',
-  './push-ui.js?v=51',
-  './group.js?v=51',
-  './store.js?v=51',
-  './identity.js?v=51',
-  './inbox.js?v=51',
-  './chat.js?v=51',
-  './chat-delivery.js?v=51',
-  './chat-net.js?v=51',
-  './chat-files.js?v=51',
-  './chat-invite.js?v=51',
-  './chat-render.js?v=51',
-  './chat-call.js?v=51',
-  './chat-push.js?v=51',
-  './chat-transport.js?v=51',
-  './backup.js?v=51',
-  './signaling.js?v=51',
-  './ntfy.js?v=51',
-  './crypto.js?v=51',
-  './config.js?v=51',
-  './zvdiag.js?v=51',
-  './callstats.js?v=51',
-  './media-policy.js?v=51',
-  './stats-ui.js?v=51',
-  './coalesce.js?v=51',
-  './mqtt-lite.js?v=51',
-  './anon-names.js?v=51',
-  './devices.js?v=51',
-  './sync-core.js?v=51',
+  './style.css?v=54',
+  './app.js?v=54',
+  './bridge.js?v=54',
+  './outbox.js?v=54',
+  './audio-route.js?v=54',
+  './bridge-queue.js?v=54',
+  './vad-worklet.js?v=54',
+  './turn-policy.js?v=54',
+  './audio-engine.js?v=54',
+  './call-stats-ui.js?v=54',
+  './media-load.js?v=54',
+  './contacts.js?v=54',
+  './number-admin.js?v=54',
+  './push-ui.js?v=54',
+  './group.js?v=54',
+  './store.js?v=54',
+  './identity.js?v=54',
+  './inbox.js?v=54',
+  './chat.js?v=54',
+  './chat-delivery.js?v=54',
+  './chat-net.js?v=54',
+  './chat-files.js?v=54',
+  './chat-invite.js?v=54',
+  './chat-render.js?v=54',
+  './chat-call.js?v=54',
+  './chat-push.js?v=54',
+  './chat-transport.js?v=54',
+  './backup.js?v=54',
+  './signaling.js?v=54',
+  './ntfy.js?v=54',
+  './crypto.js?v=54',
+  './config.js?v=54',
+  './zvdiag.js?v=54',
+  './callstats.js?v=54',
+  './media-policy.js?v=54',
+  './stats-ui.js?v=54',
+  './coalesce.js?v=54',
+  './mqtt-lite.js?v=54',
+  './anon-names.js?v=54',
+  './devices.js?v=54',
+  './sync-core.js?v=54',
   './icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -50,8 +51,8 @@ const CORE = [
   './icons/apple-touch-icon.png',
   './icons/badge-96.png',
   './manifest.webmanifest',
-  './vendor/qrcode.js?v=51',
-  './vendor/secp256k1.js?v=51',
+  './vendor/qrcode.js?v=54',
+  './vendor/secp256k1.js?v=54',
 ];
 
 self.addEventListener('install', (e) => {
@@ -154,7 +155,11 @@ self.addEventListener('push', (e) => {
   try {
     d = e.data ? e.data.json() : {};
   } catch {}
-  if (d.t === 'ring') {
+  if (d.t === 'test') {
+    e.waitUntil(self.registration.showNotification('ZVONochek: проверка', {
+      body: 'Фоновые уведомления доходят.', tag: 'zv-test', icon: ICON, badge: BADGE,
+    }));
+  } else if (d.t === 'ring') {
     e.waitUntil(
       (async () => {
         const { wins, visible } = await windowsState();
@@ -198,6 +203,12 @@ self.addEventListener('push', (e) => {
             data: { chat: d.room || '', call: 1 },
           });
         } else {
+          // v54: страница уже показала подробное уведомление — не затираем его пустым.
+          const old = (await self.registration.getNotifications({ tag: 'chat-' + (d.room || '') }))[0];
+          if (old?.data?.chatRoom) {
+            await self.registration.showNotification(old.title, { body: old.body, tag: old.tag, data: old.data, icon: ICON, badge: BADGE });
+            return;
+          }
           await self.registration.showNotification('Новое сообщение — ZVONochek', {
             body: 'В приватном чате есть непрочитанное сообщение',
             tag: 'chat-' + (d.room || ''),

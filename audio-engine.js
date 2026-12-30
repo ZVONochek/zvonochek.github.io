@@ -1,8 +1,8 @@
-import { micEnabled, voiceRoute } from './audio-route.js?v=51';
+import { micEnabled, voiceRoute } from './audio-route.js?v=54';
 // audio-engine.js — Аудио-движок (Web Audio: громкость 0–200 %, VAD, компрессор, проверка микрофона) и эхоподавление «Авто»
 // v44: вынесено из app.js без изменения логики (строки 450–1020 v43).
-import { audioRoute, echoWanted } from './media-policy.js?v=51';
-import { $, S, audioC, localTrack, log, route, setSendTrack, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=51';
+import { audioRoute, echoWanted } from './media-policy.js?v=54';
+import { $, S, audioC, localTrack, log, route, setSendTrack, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=54';
 
 // ---------- Аудио-движок Discord (Web Audio API: 0-200% Gain, VAD, Compressor, Loopback) ----------
 export function ensureAudioEngine() {
@@ -85,7 +85,7 @@ function loadVadWorklet(ctx) {
   if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return startFallbackGate();
   startFallbackGate();
   ctx.audioWorklet
-    .addModule('./vad-worklet.js?v=51')
+    .addModule('./vad-worklet.js?v=54')
     .then(() => {
       const node = new AudioWorkletNode(ctx, 'zv-vad', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
       node.port.onmessage = (e) => onSpeaking(!!e.data.speaking);

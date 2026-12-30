@@ -2,7 +2,7 @@
 // слушатель входящих по WebSocket, ответы и пропущенные. Протокол и подписи —
 // см. worker/inbox.js. Ring идёт ТОЛЬКО через Worker (не через публичные
 // транспорты — иначе «кому звонят» узнали бы все наблюдатели сигналинга).
-import { signWithDevice } from './identity.js?v=51';
+import { signWithDevice } from './identity.js?v=54';
 
 const base = (workerUrl, topic) => `${workerUrl.replace(/\/$/, '')}/inbox/${topic}`;
 
@@ -240,4 +240,10 @@ export class InboxListener {
       this.ws?.close();
     } catch {}
   }
+}
+
+export async function inboxPushTest(workerUrl, topic, bundle) {
+  const ts = Date.now();
+  const sig = await signWithDevice(`pushtest|${topic}|${bundle.devicePub}|${ts}`);
+  return post(workerUrl, topic, '/push-test', { devicePub: bundle.devicePub, ts, sig });
 }

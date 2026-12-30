@@ -1,3 +1,4 @@
+import { flush, keepOnGone } from './outbox.js?v=54';
 // ZVONochek — приватный текстовый чат: комнаты по ссылке (#chat=<seed>),
 // без регистрации. Сервер (ChatRoom DO) видит только шифротекст сообщений
 // фиксированного размера; ключи выводятся из seed на устройстве
@@ -62,7 +63,7 @@
 //     цепочки — транзитом через 'drx'); при живой DR-сессии контент не
 //     в режиме d1 от собеседника не принимается (анти-downgrade);
 //   · сообщения ≤v30 расшифровываются статичными ключами, как раньше.
-import { CONFIG, getWorkerBase } from './config.js?v=51';
+import { CONFIG, getWorkerBase } from './config.js?v=54';
 import {
   b64u,
   newSecret,
@@ -121,7 +122,7 @@ import {
   genP256KeyPair,
   chainKeyAt,
   chainAdvanceSend,
-} from './crypto.js?v=51';
+} from './crypto.js?v=54';
 import {
   kvGet,
   kvPut,
@@ -131,10 +132,10 @@ import {
   kvDelPrefix,
   kvDelMany,
   normalizeRoomRecord,
-} from './store.js?v=51';
-import { coalesced } from './coalesce.js?v=51';
-import { plural } from './callstats.js?v=51';
-import { anonName, randomAnonName } from './anon-names.js?v=51';
+} from './store.js?v=54';
+import { coalesced } from './coalesce.js?v=54';
+import { plural } from './callstats.js?v=54';
+import { anonName, randomAnonName } from './anon-names.js?v=54';
 import {
   getChatDevice,
   getChatDeviceEcdh,
@@ -144,8 +145,8 @@ import {
   encryptWithVault,
   decryptWithVault,
   verifyDeviceCertClient,
-} from './identity.js?v=51';
-import { personKeyOf, groupPersons } from './sync-core.js?v=51';
+} from './identity.js?v=54';
+import { personKeyOf, groupPersons } from './sync-core.js?v=54';
 import {
   ChatTransportManager,
   FallbackTransport,
@@ -159,14 +160,14 @@ import {
   aggregateGcallState,
   gcallEventsFromEntries,
   shouldSweepRoom,
-} from './chat-transport.js?v=51';
-import { aliasRenewIfDue, checkHash, onIdentityChanged, openRoomByPrefix, ownTagCache, registerPushInRooms, standaloneKeys, startRoomSweep, sweepOtherRooms, sweepState, unsubscribeRoom, initChatPush } from './chat-push.js?v=51';
-import { dialMember, joinGcall, leaveGcall, onCallEnded, openCallFromChat, startOrJoinGcall, updateGcallBanner } from './chat-call.js?v=51';
-import { renderMessagesNow } from './chat-render.js?v=51';
-import { aliasCreate, aliasRevokeCurrent, createInvite, pairApi, redeemCode, redeemGreet, redeemJoin, redeemWord, renderAliasBox, renderWordBox, renderWordHint, wordDisable, wordEnable, wordParts, wordRevokeCurrent } from './chat-invite.js?v=51';
-import { startVoiceRec, stopVoiceRec, uploadFile } from './chat-files.js?v=51';
-import { connectWs, setupTransport, initChatNet } from './chat-net.js?v=51';
-import { applyHistFloor, chatVisible, fetchMissed, flushAcks, healHistory, queueStubsForRetry, resyncRoom, scheduleFetchMissed, scheduleRetry, syncState, verifyMemberCerts } from './chat-delivery.js?v=51';
+} from './chat-transport.js?v=54';
+import { aliasRenewIfDue, checkHash, onIdentityChanged, openRoomByPrefix, ownTagCache, registerPushInRooms, standaloneKeys, startRoomSweep, sweepOtherRooms, sweepState, unsubscribeRoom, initChatPush } from './chat-push.js?v=54';
+import { dialMember, joinGcall, leaveGcall, onCallEnded, openCallFromChat, startOrJoinGcall, updateGcallBanner } from './chat-call.js?v=54';
+import { renderMessagesNow } from './chat-render.js?v=54';
+import { aliasCreate, aliasRevokeCurrent, createInvite, pairApi, redeemCode, redeemGreet, redeemJoin, redeemWord, renderAliasBox, renderWordBox, renderWordHint, wordDisable, wordEnable, wordParts, wordRevokeCurrent } from './chat-invite.js?v=54';
+import { startVoiceRec, stopVoiceRec, uploadFile } from './chat-files.js?v=54';
+import { connectWs, setupTransport, initChatNet } from './chat-net.js?v=54';
+import { applyHistFloor, chatVisible, fetchMissed, flushAcks, healHistory, queueStubsForRetry, resyncRoom, scheduleFetchMissed, scheduleRetry, syncState, verifyMemberCerts } from './chat-delivery.js?v=54';
 
 export const $ = (s, r = document) => r.querySelector(s);
 const te = new TextEncoder();
@@ -495,7 +496,7 @@ export async function maybeNotifyMessage({ roomId, rec = null, nick, preview, mi
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification(title, {
         body,
-        tag: 'zvchat-' + roomId,
+        tag: 'chat-' + roomId.slice(0, 16),
         data: { chatRoom: roomId },
       });
     } catch {}
@@ -1728,8 +1729,7 @@ export async function openRoomBySeed(seedStr, opts = {}) {
     setTimeout(() => aliasRenewIfDue().catch(() => {}), 5000);
     // v29: серверная копия уже удалена — не воскрешаем локальную запись.
     if (init.status === 410) {
-      await wipeLocalRoom(keys.roomId, { silent: true });
-      note('Этот чат удалён (создателем или после 30 дней неактивности) — локальная копия тоже стёрта.');
+      await handleRemoteDeleted(keys.roomId);
       return;
     }
     if (init.status === 403) {
@@ -1982,6 +1982,16 @@ export async function wipeLocalRoom(roomId, { byCreator = false, silent = false 
 // Сервер ответил 410 Gone: серверной копии больше нет (удаление
 // создателем или автоудаление по неактивности) — стираем и локально.
 export async function handleRemoteDeleted(roomId) {
+  // v52: защищённую историю ответ 410 не стирает.
+  const rec = await kvGet('rooms', roomId).catch(() => null);
+  if (keepOnGone(rec, autoDeleteOn())) {
+    if (!rec.serverGone) {
+      rec.serverGone = true;
+      await saveRoom(rec).catch(() => {});
+      note('Серверная копия чата больше недоступна. История сохранена на этом устройстве.');
+    }
+    return;
+  }
   await wipeLocalRoom(roomId, { silent: true });
   note('Этот чат удалён на сервере (создателем или после 30 дней неактивности) — локальная копия стёрта.');
 }
@@ -2209,11 +2219,37 @@ export function sendMsg(type, text, extra = null, bodyExtra = null) {
     if (cur !== c || c.closed) throw new Error('no room');
     const prep = await roomQueue(() => prepareOutgoing(type, text, extra));
     if (!prep) throw new Error('no room');
-    return deliverOutgoing(c, prep, bodyExtra);
+    if (!['text', 'voice', 'file'].includes(type)) return deliverOutgoing(c, prep, bodyExtra);
+    c.rec.outbox = c.rec.outbox || [];
+    c.rec.outbox.push({ ...prep, bodyExtra });
+    await saveRoom(c.rec);
+    return flushOutbox(c);
   });
   c.sendQ = job.catch(() => {});
   return job;
 }
+
+const flushOutbox = (c) =>
+  flush(c.rec, (item) => {
+    if (cur !== c || c.closed) throw new Error('no room');
+    return deliverOutgoing(c, item, item.bodyExtra);
+  }, saveRoom);
+
+// v53: досылаем очередь открытой комнаты (при появлении сети и по таймеру).
+export function retryOutbox() {
+  const c = cur;
+  if (!c?.rec.outbox?.length && !c?.rec.voiceQ?.length) return;
+  c.sendQ = c.sendQ.then(() => flushOutbox(c)).then(async () => {
+    if (cur !== c || c.transportMode === 'fallback') return;
+    const v = c.rec.voiceQ?.shift();
+    if (!v) return;
+    await saveRoom(c.rec);
+    // не ждём: uploadFile сам ставит отправку в sendQ (и вернёт в voiceQ при сбое)
+    uploadFile(new File([v.bytes], v.name, { type: v.type }), { voice: v.voice });
+  }).catch(() => {});
+}
+addEventListener('online', retryOutbox);
+setInterval(retryOutbox, 15000);
 
 async function prepareOutgoing(type, text, extra) {
   const m = await buildMsg(type, text);
@@ -2287,7 +2323,9 @@ async function deliverOutgoing(c, { m, blob, hash, ttlSec, type }, bodyExtra) {
     throw new Error('Этот чат удалён на сервере');
   }
   if (r.status === 429) throw new Error('Слишком часто: лимит 60 сообщений в минуту на комнату');
-  if (r.status !== 200 && r.status !== 201) throw new Error('Сервер: ' + r.status);
+  if (r.status !== 200 && r.status !== 201) {
+    throw Object.assign(new Error('Сервер: ' + r.status), { permanent: r.status === 400 || r.status === 413 });
+  }
   const entry = { hash, seq: r.data.seq, msg: m, sigOk: true, mine: true, reactions: {} };
   if (ttlSec) entry.expiresAt = m.ts + ttlSec * 1000;
   if (type === 'gcall-state') entry.hb = /"op":"hb"/.test(m.text || '');
@@ -3207,15 +3245,22 @@ export function initChatUI() {
       if (editing) await sendMsg('edit', JSON.stringify({ target: editing.hash, text }));
       else await sendMsg('text', text, replyTo ? { replyTo } : null);
     } catch (e) {
+      if (e.queued) return note('Нет связи. Сообщение сохранено и отправится, когда чат будет открыт и появится сеть.');
       note(e.message);
-      // Не отправилось — возвращаем текст, если поле ещё пустое.
-      if (cur === c && !myInput.value) {
-        myInput.value = text;
-        c.editing = editing;
-        c.replyTo = replyTo;
-        renderEditBar();
-        renderReplyBar();
+      // v52: текст не теряется, даже если уже набирают следующий или сменили чат.
+      const join = (next) => (next ? text + '\n' + next : text);
+      if (cur === c) {
+        if (!myInput.value) {
+          c.editing = editing;
+          c.replyTo = replyTo;
+          renderEditBar();
+          renderReplyBar();
+        }
+        myInput.value = join(myInput.value);
         myInput.dispatchEvent(new Event('input'));
+      } else {
+        c.rec.draft = join(c.rec.draft);
+        saveRoom(c.rec).catch(() => {});
       }
     }
   };
@@ -3797,7 +3842,9 @@ export function initChatUI() {
   // ---------- v28 (B): настройки уведомлений о сообщениях ----------
   const notifyBtn = $('#chatNotifyBtn');
   if (notifyBtn) {
-    const syncNotifyBtn = () => {
+    const syncNotifyBtn = async () => {
+      const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
+      const hasSub = !!(await reg?.pushManager?.getSubscription().catch(() => null));
       if (!('Notification' in window)) {
         notifyBtn.disabled = true;
         notifyBtn.textContent = '🔔 Уведомления не поддерживаются браузером';
@@ -3806,7 +3853,9 @@ export function initChatUI() {
       notifyBtn.disabled = Notification.permission === 'denied';
       notifyBtn.querySelector('span').textContent =
         Notification.permission === 'granted'
-          ? '🔔 Уведомления включены'
+          ? hasSub
+            ? '🔔 Уведомления включены'
+            : '🔔 Только при открытом приложении — повторить'
           : Notification.permission === 'denied'
             ? '🔔 Уведомления запрещены в браузере'
             : '🔔 Включить уведомления';
@@ -3943,7 +3992,7 @@ async function introSweep() {
           body: { dev: device.devicePub, sub },
         });
         if (init.status === 410) {
-          await wipeLocalRoom(r0.roomId, { silent: true });
+          await handleRemoteDeleted(r0.roomId);
           continue;
         }
         if (init.status !== 200) continue;

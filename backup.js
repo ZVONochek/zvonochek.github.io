@@ -21,7 +21,7 @@
 // воскрешает комнату, чей tombstone новее её записи в бэкапе; локальный
 // источник tombstones — тот же localStorage-ключ 'zvDeletedRooms',
 // который ведёт chat.js при удалении.
-import { CONFIG, getWorkerBase } from './config.js?v=51';
+import { CONFIG, getWorkerBase } from './config.js?v=54';
 import {
   b64u,
   newSecret,
@@ -34,9 +34,9 @@ import {
   sealBackup,
   openBackup,
   backupIdHash,
-} from './crypto.js?v=51';
-import { kvGet, kvPut, kvAll, normalizeRoomRecord } from './store.js?v=51';
-import { isRoomTombstoned } from './chat-transport.js?v=51';
+} from './crypto.js?v=54';
+import { kvGet, kvPut, kvAll, normalizeRoomRecord } from './store.js?v=54';
+import { isRoomTombstoned } from './chat-transport.js?v=54';
 import {
   getPersonal,
   ensurePersonal,
@@ -48,7 +48,7 @@ import {
   fpOfPubRaw,
   getRecoveryState,
   saveRecoveryState,
-} from './identity.js?v=51';
+} from './identity.js?v=54';
 
 const $ = (s, r = document) => r.querySelector(s);
 const te = new TextEncoder();
@@ -252,6 +252,8 @@ async function activateBackup() {
       'recovery',
       Date.now() + CERT_TTL_MS
     );
+    // v52: «включён» записываем только после успешной загрузки.
+    await uploadBackup(pendingSeed, pair, cert);
     await saveRecoveryState({
       seedEnc: await encryptWithVault(b64u.enc(pendingSeed)),
       pub: pair.pubB64,
@@ -259,7 +261,6 @@ async function activateBackup() {
       enabled: true,
       updatedAt: Date.now(),
     });
-    await uploadBackup(pendingSeed, pair, cert);
     pendingSeed = null;
     $('#backupPhraseBox')?.classList.add('hidden');
     bkNote('Бэкап включён и загружен на сервер (в зашифрованном виде).');

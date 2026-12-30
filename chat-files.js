@@ -1,7 +1,7 @@
 // chat-files.js — Файлы и голосовые сообщения
 // v44: вынесено из chat.js без изменения логики (строки 3395–3675 v43).
-import { FILE_CHUNK_PT, FILE_MAX_BYTES, b64u, decryptFileChunk, encryptFileChunk, importFileKey } from './crypto.js?v=51';
-import { $, api, cur, fileState, fmtSize, note, sendMsg, voiceAudio } from './chat.js?v=51';
+import { FILE_CHUNK_PT, FILE_MAX_BYTES, b64u, decryptFileChunk, encryptFileChunk, importFileKey } from './crypto.js?v=54';
+import { saveRoom, $, api, cur, fileState, fmtSize, note, sendMsg, voiceAudio } from './chat.js?v=54';
 
 // ---------- Файлы (v25) ----------
 export function setFileProgress(pct, label) {
@@ -20,11 +20,21 @@ export function setFileProgress(pct, label) {
 
 // extra.voice = {durSec} — голосовое сообщение: тот же файловый канал и то
 // же шифрование, отличается только тип сообщения ('voice') и метаданные.
+// v53: неотправленное голосовое сохраняем на устройстве.
+async function keepVoice(c, file, voice) {
+  c.rec.voiceQ = c.rec.voiceQ || [];
+  c.rec.voiceQ.push({ bytes: new Uint8Array(await file.arrayBuffer()), name: file.name, type: file.type, voice });
+  await saveRoom(c.rec);
+  note('Голосовое сохранено и отправится, когда чат будет открыт и вернётся связь.');
+}
+
 export async function uploadFile(file, extra = {}) {
   if (!cur) return;
+  const c = cur;
   if (!cur.rec.nick) return note('Сначала введите никнейм.');
   // v28 (D): файловый канал существует только у воркера.
   if (cur.transportMode === 'fallback') {
+    if (extra.voice) return keepVoice(c, file, extra.voice);
     return note('Файлы и голосовые недоступны на резервном канале: дождитесь возврата основного сервера.');
   }
   if (file.size > FILE_MAX_BYTES) {
@@ -62,7 +72,9 @@ export async function uploadFile(file, extra = {}) {
     await sendMsg(extra.voice ? 'voice' : 'file', JSON.stringify(meta));
     note(extra.voice ? 'Голосовое сообщение отправлено.' : 'Файл отправлен.');
   } catch (e) {
-    note('Не удалось отправить файл: ' + e.message);
+    if (e.queued) note('Нет связи. Отправка повторится автоматически.');
+    else if (extra.voice) await keepVoice(c, file, extra.voice);
+    else note('Не удалось отправить файл: ' + e.message);
   } finally {
     setFileProgress(null);
   }

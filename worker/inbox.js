@@ -28,7 +28,7 @@ const PUSH_FALLBACK_MS = 3_000;
 // v38: повтор пуша звонка устройствам, не показавшим экран входящего
 // (телефон в глубоком сне, уведомление смахнули): через 3, 20 и 45 секунд.
 const PUSH_REPEAT_AT_MS = [3_000, 20_000, 45_000];
-const MISSED_TTL_MS = 24 * 3600_000;
+const MISSED_TTL_MS = 7 * 24 * 3600_000;
 const MAX_SUBS = 8;
 const SIG_SKEW_MS = 5 * 60_000;
 // v38: автоочистка брошенных Inbox. Владелец «жив», пока его приложение
@@ -267,6 +267,19 @@ export class Inbox {
     const url = new URL(req.url);
 
     // ---------- Регистрация устройства владельца (+ push-подписка) ----------
+    // v54: тестовый push — только на подписку самого запросившего устройства.
+    if (path === '/push-test' && req.method === 'POST') {
+      const { devicePub, ts, sig } = body;
+      const topic = this.myTopic();
+      if (!devicePub || !freshTs(ts) || !(await this.isDevice(devicePub))) return json({ error: 'bad test' }, 403);
+      if (!(await verifySig(devicePub, sig, `pushtest|${topic}|${ts}`))) return json({ error: 'bad sig' }, 403);
+      if (Date.now() - (this.lastPushTest || 0) < 15000) return json({ error: 'slow down' }, 429);
+      this.lastPushTest = Date.now();
+      const s = this.one(`SELECT * FROM subs WHERE device_pub=? ORDER BY created DESC`, devicePub);
+      if (!s) return json({ error: 'no sub' }, 404);
+      const r = await sendPush(this.env, { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, { t: 'test' }, { ttl: 60 });
+      return json({ sent: r.status >= 200 && r.status < 300, status: r.status });
+    }
     if (path === '/register' && req.method === 'POST') {
       const { masterPub, fp, devicePub, cert, sub, label, ts, sig, chain } = body;
       if (!masterPub || !devicePub || !cert?.sig || !sig || !freshTs(ts)) {
@@ -567,6 +580,13 @@ export class Inbox {
       const after = this.one(`SELECT state FROM rings WHERE ring_id=?`, ringId);
       if (after.state !== newState) {
         return json({ state: after.state }, after.state === 'expired' ? 410 : 409);
+      }
+      // v52: отменённый звонящим вызов — тоже пропущенный.
+      if (newState === 'cancelled') {
+        this.sql.exec(
+          `INSERT OR REPLACE INTO missed (ring_id, blob, from_fp, ts, outcome) VALUES (?,?,?,?, 'cancelled')`,
+          r.ring_id, r.blob, r.from_fp, r.created
+        );
       }
       this.broadcast({ type: 'ring-state', ringId, state: newState, answeredBy: devicePub || null });
       // v38: погасить уведомление о звонке на всех устройствах, куда ушёл пуш

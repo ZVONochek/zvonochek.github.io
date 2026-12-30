@@ -1,11 +1,11 @@
 // bridge.js — Аварийный аудио-мост через сигналинг (1.0 MediaRecorder, 2.0 WebCodecs Opus)
 // v44: вынесено из app.js без изменения логики (строки 1829–2199 v43).
-import { PlayoutQueue, acceptVoice } from './bridge-queue.js?v=51';
-import { b64u } from './crypto.js?v=51';
-import { showBridgeSafety, showSafety } from './media-load.js?v=51';
-import { startStats } from './call-stats-ui.js?v=51';
-import { $, APP_VERSION, S, beep, countRoute, log, rosterCount, sysMsg, toast, updateStatus, webCodecsBridgeSupported } from './app.js?v=51';
-import { ensureAudioEngine, liveProcTrack, syncAudioParams } from './audio-engine.js?v=51';
+import { PlayoutQueue, acceptVoice } from './bridge-queue.js?v=54';
+import { b64u } from './crypto.js?v=54';
+import { showBridgeSafety, showSafety } from './media-load.js?v=54';
+import { startStats } from './call-stats-ui.js?v=54';
+import { $, APP_VERSION, S, beep, countRoute, log, rosterCount, sysMsg, toast, updateStatus, webCodecsBridgeSupported } from './app.js?v=54';
+import { ensureAudioEngine, liveProcTrack, syncAudioParams } from './audio-engine.js?v=54';
 
 // v50: одна очередь на оба формата моста; seq — сквозной номер наших пакетов.
 export const playout = new PlayoutQueue();
