@@ -1,10 +1,17 @@
 // bridge.js — Аварийный аудио-мост через сигналинг (1.0 MediaRecorder, 2.0 WebCodecs Opus)
 // v44: вынесено из app.js без изменения логики (строки 1829–2199 v43).
-import { b64u } from './crypto.js?v=49';
-import { showBridgeSafety, showSafety } from './media-load.js?v=49';
-import { startStats } from './call-stats-ui.js?v=49';
-import { $, APP_VERSION, S, beep, countRoute, log, rosterCount, sysMsg, toast, updateStatus, webCodecsBridgeSupported } from './app.js?v=49';
-import { ensureAudioEngine, liveProcTrack, syncAudioParams } from './audio-engine.js?v=49';
+import { PlayoutQueue, acceptVoice } from './bridge-queue.js?v=51';
+import { b64u } from './crypto.js?v=51';
+import { showBridgeSafety, showSafety } from './media-load.js?v=51';
+import { startStats } from './call-stats-ui.js?v=51';
+import { $, APP_VERSION, S, beep, countRoute, log, rosterCount, sysMsg, toast, updateStatus, webCodecsBridgeSupported } from './app.js?v=51';
+import { ensureAudioEngine, liveProcTrack, syncAudioParams } from './audio-engine.js?v=51';
+
+// v50: одна очередь на оба формата моста; seq — сквозной номер наших пакетов.
+export const playout = new PlayoutQueue();
+let voiceSeq = 0;
+let v1Current = null; // записывающийся сейчас фрагмент моста 1.0
+let v1Decode = Promise.resolve(); // декодирование строго по порядку прихода
 
 // ---------- Аварийный Аудио-Мост через Сигналинг (работает вообще без TURN и без UDP!) ----------
 export function activateBridge(reason = 'Активирован аудио-мост через сигналинг') {
@@ -15,7 +22,7 @@ export function activateBridge(reason = 'Активирован аудио-мо�
   }
   S.bridgeActive = true;
   syncAudioParams();
-  S.bridgeNextPlayTime = 0;
+  playout.flush();
   clearTimeout(S.bridgeAutoTimer);
   log(reason);
   // v42: progress() при активном мосте молчит — без этого под именем
@@ -41,17 +48,14 @@ export function activateBridge(reason = 'Активирован аудио-мо�
 
 export function stopBridge() {
   stopBridge2();
-  if (S.bridgeDec) S.bridgeDec.nextPlay = 0;
+  playout.flush();
+  S.onSpeechStart = null;
   clearTimeout(S.bridgeAutoTimer);
   clearInterval(S.bridgeRecTimer);
   S.bridgeRecTimer = null;
-  if (S.bridgeRecorder && S.bridgeRecorder.state !== 'inactive') {
-    try { S.bridgeRecorder.stop(); } catch {}
-  }
-  S.bridgeRecorder = null;
+  stopSlice();
   const wasActive = S.bridgeActive;
   S.bridgeActive = false;
-  S.bridgeNextPlayTime = 0;
   S.bridgeSpeakingUntil = 0;
   $('#bridgeBadge')?.classList.add('hidden');
   syncAudioParams();
@@ -96,6 +100,8 @@ export function upgradeBridge2() {
   if (!webCodecsBridgeSupported()) return;
   clearInterval(S.bridgeRecTimer);
   S.bridgeRecTimer = null;
+  S.onSpeechStart = null;
+  stopSlice();
   startBridgeRecorder();
 }
 
@@ -193,7 +199,7 @@ export function flushBridge2Frames() {
     o += f.length;
   }
   S.sig?.send(
-    { type: 'voice2', to: S.peer.id, toInst: S.peer.inst, sr: st.outRate, ch: st.outCh > 1 ? st.outCh : undefined, b64: b64u.enc(out), _noZip: true },
+    { type: 'voice2', to: S.peer.id, toInst: S.peer.inst, sr: st.outRate, seq: ++voiceSeq, ch: st.outCh > 1 ? st.outCh : undefined, b64: b64u.enc(out), _noZip: true },
     { voice: true }
   );
 }
@@ -216,7 +222,7 @@ export function ensureBridgeDecoder(sr, ch = 1) {
   if (d) {
     try { d.dec.close(); } catch {}
   }
-  d = S.bridgeDec = { sampleRate: sr, ch, nextPlay: 0, ts: 0, dec: null };
+  d = S.bridgeDec = { sampleRate: sr, ch, ts: 0, dec: null };
   d.dec = new AudioDecoder({
     output: (data) => {
       try { scheduleDecodedBridgeFrame(data); } catch {}
@@ -244,19 +250,15 @@ export function scheduleDecodedBridgeFrame(data) {
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.connect(S.remoteCompNode || ctx.destination);
-  // Маленький джиттер-буфер: не копим отставание больше ~0,35 с.
-  if (S.bridgeDec.nextPlay - ctx.currentTime > 0.35) S.bridgeDec.nextPlay = 0;
-  const startAt = Math.max(ctx.currentTime + 0.04, S.bridgeDec.nextPlay || 0);
-  src.start(startAt);
-  S.bridgeDec.nextPlay = startAt + buf.duration;
+  playout.push(src, buf.duration, ctx.currentTime);
 }
 
 export async function playBridgeVoice2(m) {
-  if (S.deafened || !m.b64) return;
+  if (S.deafened) return playout.flush();
+  if (!m.b64) return;
   // v48: при живом P2P мост молчит; опоздавшие пакеты отбрасываем
   if (S.pc?.connectionState === 'connected' && S.audio.netMode !== 'bridge' && !S.peerBridgeOnly) return;
-  if (S.peer && m.ts < S.peer.voiceTs) return;
-  if (S.peer) S.peer.voiceTs = m.ts;
+  if (S.peer && !acceptVoice(S.peer, m)) return;
   if (typeof AudioDecoder === 'undefined') return; // мы бы и не заявили bc=1
   if (!S.bridgeActive && S.pc?.connectionState !== 'connected') {
     activateBridge('Получен голос WebCodecs от собеседника по мосту 2.0');
@@ -283,12 +285,21 @@ export async function playBridgeVoice2(m) {
   }
 }
 
+function stopSlice() {
+  const rec = v1Current;
+  v1Current = null;
+  if (rec?.state === 'recording') {
+    try { rec.stop(); } catch {}
+  }
+}
+
 export function startBridgeRecorderV1() {
   if (typeof MediaRecorder === 'undefined') return;
   clearInterval(S.bridgeRecTimer);
   const mime = getSupportedAudioMime();
 
-  // Каждые ~420 мс записываем и отправляем голосовой фрагмент, если пользователь говорит
+  // v50: фрагменты по 400 мс без разрывов — следующий стартует до остановки
+  // предыдущего; начало речи запускает запись сразу, не дожидаясь таймера.
   const recordSlice = () => {
     if (!S.bridgeActive || !S.joined || !S.peer) return;
     // Если прямое P2P WebRTC-соединение уже поднялось и пользователь не форсировал режим моста — уступаем P2P
@@ -296,7 +307,7 @@ export function startBridgeRecorderV1() {
       stopBridge();
       return;
     }
-    if (!S.micOn || S.deafened || !S.isSpeaking) return;
+    if (!S.micOn || S.deafened || !S.isSpeaking) return stopSlice();
 
     const stream = (liveProcTrack() && S.procDest?.stream) || S.local;
     if (!stream || !stream.getAudioTracks().length) return;
@@ -317,6 +328,7 @@ export function startBridgeRecorderV1() {
         S.sig?.send(
           {
             type: 'voice',
+            seq: rec.zvSeq,
             to: S.peer.id,
             toInst: S.peer.inst,
             mime: blob.type,
@@ -326,26 +338,32 @@ export function startBridgeRecorderV1() {
           { voice: true }
         );
       };
+      rec.zvSeq = ++voiceSeq;
       rec.start();
-      setTimeout(() => {
-        if (rec.state === 'recording') {
-          try { rec.stop(); } catch {}
-        }
-      }, 400);
+      stopSlice();
+      v1Current = rec;
     } catch (e) {
       console.warn('bridge recorder', e);
     }
   };
 
-  S.bridgeRecTimer = setInterval(recordSlice, 420);
+  const restart = () => {
+    clearInterval(S.bridgeRecTimer);
+    recordSlice();
+    S.bridgeRecTimer = setInterval(recordSlice, 400);
+  };
+  S.onSpeechStart = () => {
+    if (S.bridgeActive && S.bridgeMode === 'mediarecorder') restart();
+  };
+  S.bridgeRecTimer = setInterval(recordSlice, 400);
 }
 
 export async function playBridgeVoice(m) {
-  if (S.deafened || !m.b64) return;
+  if (S.deafened) return playout.flush();
+  if (!m.b64) return;
   // v48: при живом P2P мост молчит; опоздавшие пакеты отбрасываем
   if (S.pc?.connectionState === 'connected' && S.audio.netMode !== 'bridge' && !S.peerBridgeOnly) return;
-  if (S.peer && m.ts < S.peer.voiceTs) return;
-  if (S.peer) S.peer.voiceTs = m.ts;
+  if (S.peer && !acceptVoice(S.peer, m)) return;
   // Если мы получили голосовой пакет по мосту, значит собеседник говорит через мост
   if (!S.bridgeActive && S.pc?.connectionState !== 'connected') {
     activateBridge('Получен голос от собеседника по каналу сигналинга');
@@ -359,15 +377,14 @@ export async function playBridgeVoice(m) {
   if (ctx && ctx.state === 'running') {
     try {
       const copyBuf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      const audioBuf = await ctx.decodeAudioData(copyBuf);
+      const decoding = v1Decode.then(() => ctx.decodeAudioData(copyBuf));
+      v1Decode = decoding.catch(() => {});
+      const audioBuf = await decoding;
+      if (S.deafened) return;
       const src = ctx.createBufferSource();
       src.buffer = audioBuf;
       src.connect(S.remoteCompNode || ctx.destination);
-      // Не даём очереди расти: при лагах сети сбрасываем накопленное опережение.
-      if (S.bridgeNextPlayTime - ctx.currentTime > 0.6) S.bridgeNextPlayTime = 0;
-      const startAt = Math.max(ctx.currentTime + 0.03, S.bridgeNextPlayTime || 0);
-      src.start(startAt);
-      S.bridgeNextPlayTime = startAt + audioBuf.duration;
+      playout.push(src, audioBuf.duration, ctx.currentTime);
       return;
     } catch {}
   }

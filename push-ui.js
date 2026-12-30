@@ -1,12 +1,12 @@
 // push-ui.js — Web Push: автоподписка, кнопки уведомлений и пропущенные звонки
 // v44: вынесено из app.js без изменения логики (строки 5349–5498 v43).
-import { anonName } from './anon-names.js?v=49';
-import { b64u, open as openSealed } from './crypto.js?v=49';
-import { getWorkerBase } from './config.js?v=49';
-import { inboxMissed, inboxMissedAck, inboxRegister } from './inbox.js?v=49';
-import { renderCallsList } from './stats-ui.js?v=49';
-import { $, S, fetchJson, toast } from './app.js?v=49';
-import { backOf, callPeer, contactsLoad, openContactMenu, rememberPeer } from './contacts.js?v=49';
+import { anonName } from './anon-names.js?v=51';
+import { b64u, open as openSealed } from './crypto.js?v=51';
+import { getWorkerBase } from './config.js?v=51';
+import { inboxMissed, inboxMissedAck, inboxRegister } from './inbox.js?v=51';
+import { renderCallsList } from './stats-ui.js?v=51';
+import { $, S, fetchJson, toast } from './app.js?v=51';
+import { backOf, callPeer, contactsLoad, openContactMenu, rememberPeer } from './contacts.js?v=51';
 
 // ---------- v38: Web Push — автоподписка и регистрация везде ----------
 // Раньше подписка жила только до перезагрузки (S.pushSub не восстанавливался),

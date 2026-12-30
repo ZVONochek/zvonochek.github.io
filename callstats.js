@@ -60,6 +60,13 @@ export function readCounters(report, now = Date.now()) {
     audioBytesIn: 0,
     packetsIn: 0,
     lostIn: 0,
+    audioBytesOut: 0,
+    audioPacketsIn: 0,
+    audioLostIn: 0,
+    videoPacketsIn: 0,
+    videoLostIn: 0,
+    mic: null,
+    rx: null,
     jitter: null,
     remoteLoss: { audio: null, video: null },
     remoteRtt: null,
@@ -83,8 +90,24 @@ export function readCounters(report, now = Date.now()) {
       c.bytesIn += s.bytesReceived || 0;
       c.packetsIn += s.packetsReceived || 0;
       c.lostIn += Math.max(0, s.packetsLost || 0);
+      if (kind === 'video') {
+        c.videoPacketsIn += s.packetsReceived || 0;
+        c.videoLostIn += Math.max(0, s.packetsLost || 0);
+      }
       if (kind === 'audio') {
         c.audioBytesIn += s.bytesReceived || 0;
+        c.audioPacketsIn += s.packetsReceived || 0;
+        c.audioLostIn += Math.max(0, s.packetsLost || 0);
+        c.rx = {
+          level: num(s.audioLevel),
+          energy: num(s.totalAudioEnergy),
+          duration: num(s.totalSamplesDuration),
+          samples: num(s.totalSamplesReceived),
+          concealed: num(s.concealedSamples),
+          events: num(s.concealmentEvents),
+          jbDelay: num(s.jitterBufferDelay),
+          jbCount: num(s.jitterBufferEmittedCount),
+        };
         if (num(s.jitter) !== null) c.jitter = s.jitter;
         const codec = s.codecId ? byId.get(s.codecId) : null;
         if (codec?.mimeType) c.codec = codec.mimeType.split('/')[1] || codec.mimeType;
@@ -94,11 +117,14 @@ export function readCounters(report, now = Date.now()) {
       }
     } else if (s.type === 'outbound-rtp') {
       c.bytesOut += s.bytesSent || 0;
+      if (kind === 'audio') c.audioBytesOut += s.bytesSent || 0;
       if (kind === 'video' && s.frameWidth) {
         c.videoOut = { w: s.frameWidth, h: s.frameHeight || 0, fps: Math.round(s.framesPerSecond || 0) };
         c.vcodecOut = vcodec(s, 'encoderImplementation', 'powerEfficientEncoder');
         if (s.qualityLimitationReason && s.qualityLimitationReason !== 'none') c.limitation = s.qualityLimitationReason;
       }
+    } else if (s.type === 'media-source' && kind === 'audio') {
+      c.mic = { level: num(s.audioLevel), energy: num(s.totalAudioEnergy) };
     } else if (s.type === 'remote-inbound-rtp') {
       if (num(s.fractionLost) !== null && (kind === 'audio' || kind === 'video')) {
         c.remoteLoss[kind] = Math.max(c.remoteLoss[kind] ?? 0, s.fractionLost * 100);
@@ -140,6 +166,54 @@ export function mosLabel(mos) {
   return { level: 'bad', text: 'плохо' };
 }
 
+function lossPct(lost, got) {
+  const l = Math.max(0, lost);
+  const g = Math.max(0, got);
+  return l + g > 0 ? (100 * l) / (l + g) : 0;
+}
+
+const delta = (a, b) => (a == null || b == null ? null : Math.max(0, a - b));
+
+/** Есть ли на самом деле звук: пакеты идут и при цифровой тишине. */
+export function audioHealth(cur, prev) {
+  const rx = cur.rx || {};
+  const was = prev.rx || {};
+  const samples = delta(rx.samples, was.samples);
+  const emitted = delta(rx.jbCount, was.jbCount);
+  return {
+    micEnergy: delta(cur.mic?.energy, prev.mic?.energy),
+    micLevel: cur.mic?.level ?? null,
+    sending: cur.audioBytesOut > prev.audioBytesOut,
+    receiving: cur.audioBytesIn > prev.audioBytesIn,
+    inEnergy: delta(rx.energy, was.energy),
+    inLevel: rx.level ?? null,
+    inSeconds: delta(rx.duration, was.duration),
+    concealedPct: samples ? round1((100 * delta(rx.concealed, was.concealed)) / samples) : null,
+    concealmentEvents: delta(rx.events, was.events),
+    jbMs: emitted ? Math.round((1000 * delta(rx.jbDelay, was.jbDelay)) / emitted) : null,
+  };
+}
+
+const signal = (energy) => (energy == null ? '—' : energy > 1e-7 ? 'сигнал есть' : 'тишина');
+
+/** Строки диагностики звука для панели «Качество связи». */
+export function audioRows(sample, { micOn = true, playback = '', speaker = '' } = {}) {
+  const a = sample?.audio;
+  if (!a) return [];
+  const rows = [
+    ['Микрофон', micOn ? signal(a.micEnergy) : 'выключен'],
+    ['Звук отправляется', a.sending ? 'да' : 'нет'],
+    ['Звук принимается', a.receiving ? 'да' : 'нет'],
+    ['Голос собеседника', signal(a.inEnergy)],
+  ];
+  if (playback) rows.push(['Воспроизведение', playback]);
+  if (speaker) rows.push(['Устройство вывода', speaker]);
+  if (a.concealedPct != null) rows.push(['Восстановлено из-за потерь', `${a.concealedPct} %`]);
+  if (a.jbMs != null) rows.push(['Буфер приёма', `${a.jbMs} мс`]);
+  if (sample.videoLoss > 0) rows.push(['Потери видео', `${sample.videoLoss} %`]);
+  return rows;
+}
+
 /**
  * Точка графика из двух снимков счётчиков (текущий и предыдущий).
  * Все величины — за интервал между снимками, кроме rtt/jitter (мгновенные).
@@ -150,9 +224,8 @@ export function deriveSample(cur, prev) {
   let kbpsIn = null;
   let kbpsOut = null;
   if (dt > 0) {
-    const lost = Math.max(0, cur.lostIn - prev.lostIn);
-    const got = Math.max(0, cur.packetsIn - prev.packetsIn);
-    loss = lost + got > 0 ? (100 * lost) / (lost + got) : 0;
+    // v51: потери голоса и видео — раздельно; MOS считается только по голосу.
+    loss = lossPct(cur.audioLostIn - prev.audioLostIn, cur.audioPacketsIn - prev.audioPacketsIn);
     kbpsIn = Math.max(0, cur.bytesIn - prev.bytesIn) * 8 / 1000 / dt;
     kbpsOut = Math.max(0, cur.bytesOut - prev.bytesOut) * 8 / 1000 / dt;
   }
@@ -167,6 +240,8 @@ export function deriveSample(cur, prev) {
     rtt,
     jitter,
     loss: loss == null ? null : round1(loss),
+    videoLoss: dt > 0 ? round1(lossPct(cur.videoLostIn - prev.videoLostIn, cur.videoPacketsIn - prev.videoPacketsIn)) : null,
+    audio: dt > 0 ? audioHealth(cur, prev) : null,
     outLoss: Math.max(cur.remoteLoss.audio ?? 0, cur.remoteLoss.video ?? 0),
     videoOutLoss: cur.remoteLoss.video ?? 0,
     kbpsIn: kbpsIn == null ? null : Math.round(kbpsIn),

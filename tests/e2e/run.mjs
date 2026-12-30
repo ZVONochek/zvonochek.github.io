@@ -16,7 +16,7 @@
 // Переменные: WORKER_URL (по умолчанию http://127.0.0.1:8787), PORT сайта
 // (8765 — этот Origin разрешён воркеру в «npm run worker:dev»),
 // VIEWPORTS (390x844,1440x900), CHROMIUM_PATH, SHOTS=1, ONLY=<сценарий>
-// (чат | звонок | номер | профиль | перезвон | асимметрия | мост), DEBUG=1 — консоль страниц в вывод.
+// (чат | звонок | номер | профиль | перезвон | асимметрия | мост | звук), DEBUG=1 — консоль страниц в вывод.
 import http from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -345,6 +345,53 @@ const oldOffererHook = () => {
     throw new Error('v41: без recvonly');
   };
 };
+// v50: гейт в AudioWorklet и восстановление пропавшего микрофона.
+async function voiceScenario(browser, base, vp, errors) {
+  const A = await profile(browser, base, vp, 'A', errors, `(${pcHook})();localStorage.setItem('zvInputMode','vad');localStorage.setItem('zvVadGate','-70');`);
+  await A.click('[data-home-tab="calls"]');
+  await A.click('#btnCreate');
+  await A.waitForSelector('#prejoin:not(.hidden)');
+  // v51: временный отказ /turn не должен отключать TURN до конца звонка
+  let turnCalls = 0;
+  await A.route('**/turn', (r) => (turnCalls++ ? r.continue() : r.abort()));
+  await A.click('#btnJoin');
+  await A.waitForSelector('#call:not(.hidden)');
+  const B = await profile(browser, base, vp, 'B', errors, `(${pcHook})();`);
+  await B.goto(A.url());
+  await B.waitForSelector('#prejoin:not(.hidden)');
+  await B.click('#btnJoin');
+  const both = async () => (await isShown(A, '#quality')) && (await isShown(B, '#quality'));
+  assert.ok(await until(both, 25000), 'звонок не соединился');
+  const st = () => A.evaluate(async () => {
+    const { S } = await import('./app.js?v=51');
+    return { worklet: !!S.vadNode, live: S.rawAudioTrack?.readyState };
+  });
+  assert.ok(await until(async () => (await st()).worklet, 5000), 'AudioWorklet не загрузился');
+  assert.ok((await audioInDelta(B)) > 1000, 'голос через гейт не доходит');
+  await A.evaluate(async () => {
+    const { S } = await import('./app.js?v=51');
+    window.__lost = S.rawAudioTrack;
+    S.rawAudioTrack.stop();
+    S.rawAudioTrack.dispatchEvent(new Event('ended'));
+  });
+  const back = () => A.evaluate(async () => {
+    const { S } = await import('./app.js?v=51');
+    return S.rawAudioTrack !== window.__lost && S.rawAudioTrack.readyState === 'live';
+  });
+  assert.ok(await until(back, 8000), 'микрофон не переоткрылся');
+  assert.ok((await audioInDelta(B)) > 1000, 'после восстановления голос не доходит');
+  assert.ok(await until(async () => turnCalls >= 2, 8000), 'TURN не запрошен повторно');
+  // v51: смена сети не рвёт разговор, диагностика показывает сигнал
+  await A.evaluate(() => window.dispatchEvent(new Event('online')));
+  await A.waitForTimeout(2500);
+  assert.ok((await audioInDelta(B)) > 1000, 'после смены сети голос не доходит');
+  await A.click('#quality');
+  const panel = () => A.evaluate(() => document.querySelector('#callStats').textContent);
+  assert.ok(await until(async () => /Микрофонсигнал есть/.test(await panel()), 8000), 'диагностика звука: ' + (await panel()));
+  await A.context().close();
+  await B.context().close();
+}
+
 async function asymScenario(browser, base, vp, errors) {
   for (const [camPolite, oldOfferer] of [[true, false], [false, false], [true, true]]) {
     const tag = (camPolite ? 'камера у вежливой стороны' : 'камера у невежливой стороны') + (oldOfferer ? ', offer как в v41' : '');
@@ -758,7 +805,7 @@ const browser = await chromium.launch({
 let failed = 0;
 for (const vp of VIEWPORTS) {
   let list = [['чат', chatScenario], ['звонок', callScenario]];
-  if (vp === VIEWPORTS[0]) list.push(['номер', numberScenario], ['профиль', linkScenario], ['перезвон', recallScenario], ['асимметрия', asymScenario], ['мост', bridgeScenario], ['видео', videoBothScenario]);
+  if (vp === VIEWPORTS[0]) list.push(['номер', numberScenario], ['профиль', linkScenario], ['перезвон', recallScenario], ['асимметрия', asymScenario], ['мост', bridgeScenario], ['звук', voiceScenario], ['видео', videoBothScenario]);
   if (process.env.ONLY) list = list.filter(([n]) => n === process.env.ONLY);
   for (const [name, fn] of list) {
     const errors = [];

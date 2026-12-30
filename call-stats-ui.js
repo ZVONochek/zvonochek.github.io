@@ -1,11 +1,11 @@
 // call-stats-ui.js — Статистика звонка и панель «Качество связи»
 // v44: вынесено из app.js без изменения логики (строки 3225–3402 v43).
-import { CLASS_TEXT, QLEVELS, sdpFirstCodec, videoEncoding } from './media-policy.js?v=49';
-import { CallRecorder, ROUTE_SHORT, bridgeSample, deriveSample, readCounters } from './callstats.js?v=49';
-import { adaptLoad, viewHidden } from './media-load.js?v=49';
-import { renderLiveStats } from './stats-ui.js?v=49';
-import { $, S, countRoute, localTrack, log, progress, setUse, toast, updateStatus } from './app.js?v=49';
-import { recoverRemoteAudio } from './audio-engine.js?v=49';
+import { CLASS_TEXT, QLEVELS, sdpFirstCodec, videoEncoding } from './media-policy.js?v=51';
+import { CallRecorder, ROUTE_SHORT, audioRows, bridgeSample, deriveSample, readCounters } from './callstats.js?v=51';
+import { adaptLoad, viewHidden } from './media-load.js?v=51';
+import { renderLiveStats } from './stats-ui.js?v=51';
+import { $, S, countRoute, localTrack, log, progress, setUse, toast, updateStatus } from './app.js?v=51';
+import { recoverRemoteAudio } from './audio-engine.js?v=51';
 
 // ---------- Статистика звонка (v36: callstats.js + панель «Качество связи») ----------
 export const ROUTE_TEXT = { p2p: 'напрямую P2P', lan: 'напрямую (LAN)', turn: 'через TURN' };
@@ -57,6 +57,7 @@ export async function statsTick() {
       recoverRemoteAudio('нет входящих аудиобайт ~10 с при живом звонке');
     }
   }
+  checkDeadMic(smp);
   adaptQuality(smp.videoOutLoss, smp.rtt ?? 0);
   adaptLoad(smp);
   rec.push(smp);
@@ -74,6 +75,28 @@ export async function statsTick() {
   updateStatus();
 }
 
+function audioFlags() {
+  const v = $('#remote');
+  const spk = S.dev.spk;
+  return {
+    micOn: S.micOn && !S.deafened,
+    playback: S.deafened ? 'отключено вами' : v?.paused ? 'остановлено — коснитесь экрана' : 'идёт',
+    speaker: !spk ? 'системное' : v?.sinkId === spk ? 'выбранное, доступно' : 'выбранное недоступно — системное',
+  };
+}
+
+// v51: в режиме открытого микрофона 30 с цифрового нуля — это не тишина в
+// комнате, а неисправный микрофон. Один раз за звонок подсказываем.
+function checkDeadMic(smp) {
+  const dead = S.micOn && !S.deafened && S.audio.inputMode === 'open' && smp.audio?.micEnergy === 0;
+  S.deadMicN = dead ? (S.deadMicN || 0) + 1 : 0;
+  if (S.deadMicN === 15 && S.deadMicCall !== S.callStart) {
+    S.deadMicCall = S.callStart;
+    log('Микрофон 30 с не даёт сигнала');
+    toast('Микрофон не даёт сигнала — проверьте, не выключен ли он на гарнитуре', 8000);
+  }
+}
+
 export function renderStatsPanel() {
   const panel = $('#callStats');
   if (!panel || panel.classList.contains('hidden')) return;
@@ -84,6 +107,7 @@ export function renderStatsPanel() {
     delivery: S.sig?.deliveryStats?.() || null,
     bridgeMode: S.bridgeActive ? S.bridgeMode : '',
     media: mediaModeText(),
+    audio: audioRows(S.lastSample, audioFlags()),
   });
 }
 

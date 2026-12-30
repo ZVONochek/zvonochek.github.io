@@ -5,9 +5,9 @@
 //   4) Публичные Nostr-реле поверх WSS (порт 443, подписанные эфемерные события)
 //   5) Публичный ntfy.sh (POST + WebSocket; «слепой» pub/sub без регистрации)
 // Каждое сообщение сжимается и шифруется AES-256-GCM; дубли отсекаются по mid.
-import { seal, open } from './crypto.js?v=49';
-import { ntfyTopic, ntfySubscribeUrl, parseNtfyFrame, fitsNtfy } from './ntfy.js?v=49';
-import { schnorr, utils } from './vendor/secp256k1.js?v=49';
+import { seal, open } from './crypto.js?v=51';
+import { ntfyTopic, ntfySubscribeUrl, parseNtfyFrame, fitsNtfy } from './ntfy.js?v=51';
+import { schnorr, utils } from './vendor/secp256k1.js?v=51';
 
 const hexs = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const NOSTR_KIND = 29333; // эфемерные события: реле их не хранят, только пересылают
@@ -528,6 +528,23 @@ export class Signaling {
           .catch(() => {});
       }
     }
+  }
+
+  // v51: после смены сети WebSocket может остаться «открытым», но мёртвым.
+  // Проверяем ping'ом и, не получив ответа за 3 с, переподключаем сразу.
+  kick() {
+    const ws = this.ws;
+    if (this.closed || !ws || ws.readyState !== 1) return;
+    const at = Date.now();
+    try { ws.send('ping'); } catch {}
+    setTimeout(() => {
+      if (this.closed || this.ws !== ws || ws._pongAt >= at) return;
+      const onclose = ws.onclose;
+      ws.onclose = null;
+      ws.onmessage = null;
+      try { ws.close(); } catch {}
+      onclose?.();
+    }, 3000);
   }
 
   // Веерная отправка во все активные каналы одновременно

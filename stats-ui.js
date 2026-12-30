@@ -2,7 +2,7 @@
 // на вкладке «Звонки». Данные готовит callstats.js; здесь только DOM.
 // Все строки пользователя попадают в DOM через textContent.
 
-import { ROUTE_LABELS, ROUTE_SHORT, mosLabel, sparkPath, fmtDur, fmtDurWords, fmtDurShort, fmtKbps, plural } from './callstats.js?v=49';
+import { ROUTE_LABELS, ROUTE_SHORT, mosLabel, sparkPath, fmtDur, fmtDurWords, fmtDurShort, fmtKbps, plural } from './callstats.js?v=51';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -75,7 +75,7 @@ const show = (v, digits = 0) => (v == null ? '—' : digits ? v.toFixed(digits).
  * @param {{rec: import('./callstats.js').CallRecorder|null, sample: object|null,
  *          callSec: number, delivery?: {first: object}, bridgeMode?: string}} st
  */
-export function renderLiveStats(root, { rec, sample, callSec = 0, delivery = null, bridgeMode = '', media = '' }) {
+export function renderLiveStats(root, { rec, sample, callSec = 0, delivery = null, bridgeMode = '', media = '', audio = [] }) {
   if (!root) return;
   const route = sample?.route || rec?.last?.route || null;
   const isBridge = route === 'bridge';
@@ -127,6 +127,7 @@ export function renderLiveStats(root, { rec, sample, callSec = 0, delivery = nul
   if (!isBridge && videoCodecLabel(sample?.vcodecOut)) row('Кодек исходящего видео', videoCodecLabel(sample.vcodecOut));
   if (!isBridge && videoCodecLabel(sample?.vcodecIn)) row('Кодек входящего видео', videoCodecLabel(sample.vcodecIn));
   if (media) row('Режим видео', media);
+  if (!isBridge) for (const [k, v] of audio) row(k, v);
   // Какой канал сигналинга доставлял сообщения первым (доля от всех).
   const first = Object.entries(delivery?.first || {}).filter(([, n]) => n > 0);
   const total = first.reduce((acc, [, n]) => acc + n, 0);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   readCounters, deriveSample, mosOf, levelOf, mosLabel, CallRecorder, sparkPath,
-  fmtDur, fmtDurWords, fmtDurShort, fmtKbps, plural, journalDigest, bridgeSample, ROUTE_LABELS, ROUTE_SHORT,
+  fmtDur, fmtDurWords, fmtDurShort, fmtKbps, plural, journalDigest, bridgeSample, ROUTE_LABELS, ROUTE_SHORT, audioRows,
 } from '../callstats.js';
 
 const report = (list) => new Map(list.map((s) => [s.id, s]));
@@ -165,4 +165,28 @@ test('journalDigest: KPI за 30 дней и дневной график', () =>
   assert.equal(d.perDay.length, 14);
   assert.equal(d.perDay[13].n, 1);
   assert.equal(d.perDay[12].sec, 300);
+});
+
+const audioReport = ({ lost = 0, vlost = 0, got = 100, energy = 0, concealed = 0, total = 0 } = {}) =>
+  report([
+    { id: 'P', type: 'candidate-pair', selected: true },
+    { id: 'IA', type: 'inbound-rtp', kind: 'audio', packetsReceived: got, packetsLost: lost, bytesReceived: got * 80, concealedSamples: concealed, totalSamplesReceived: total },
+    { id: 'IV', type: 'inbound-rtp', kind: 'video', packetsReceived: got, packetsLost: vlost },
+    { id: 'MS', type: 'media-source', kind: 'audio', totalAudioEnergy: energy },
+  ]);
+
+test('v51: потери видео не портят оценку голоса', () => {
+  const s = deriveSample(readCounters(audioReport({ got: 200, vlost: 50 }), 2000), readCounters(audioReport(), 0));
+  assert.equal(s.loss, 0);
+  assert.equal(s.videoLoss, 33.3);
+});
+
+test('v51: пакеты идут, а микрофон даёт цифровой ноль — это видно', () => {
+  const prev = readCounters(audioReport({ energy: 1 }), 0);
+  const s = deriveSample(readCounters(audioReport({ energy: 1, got: 200, concealed: 480, total: 9600 }), 2000), prev);
+  assert.equal(s.audio.receiving, true);
+  assert.equal(s.audio.micEnergy, 0);
+  assert.equal(s.audio.concealedPct, 5);
+  assert.ok(audioRows(s, { micOn: true }).some(([k, v]) => k === 'Микрофон' && v === 'тишина'));
+  assert.ok(audioRows(s, { micOn: false }).some(([k, v]) => k === 'Микрофон' && v === 'выключен'));
 });

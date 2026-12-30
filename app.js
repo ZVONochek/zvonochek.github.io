@@ -1,13 +1,14 @@
-import { updateRemoteAudibility } from './audio-engine.js?v=49';
-import { CONFIG, getWorkerBase, setWorkerBase, normalizeWorkerUrl, DEFAULT_WORKER_URL } from './config.js?v=49';
-import { newSecret, deriveRoom, safetyCode, safetyCodeBridge, b64u, seal, open as openSealed, genP256KeyPair, sha256hex } from './crypto.js?v=49';
-import { hasPersonal, getPersonal, ensurePersonal, signWithDevice, signWithKey, personalLinkOf, fpOfPubRaw, getChatDeviceEcdh, rotatePersonal, encryptWithVault, decryptWithVault, adminSigner, resetIdentityCache } from './identity.js?v=49';
-import { inboxRegister, inboxRing, inboxRingState, inboxAck, inboxAnswer, inboxCancel, inboxMissed, inboxMissedAck, inboxRetire, InboxListener } from './inbox.js?v=49';
-import { kvGet, kvPut, kvAll, kvDel, wipeDatabase } from './store.js?v=49';
-import { Signaling } from './signaling.js?v=49';
-import { ROUTE_SHORT, readCounters, deriveSample, bridgeSample, CallRecorder, journalDigest, plural } from './callstats.js?v=49';
-import { renderLiveStats, renderCallsDashboard, renderCallsList, renderContactsList } from './stats-ui.js?v=49';
-import { anonName, randomAnonName } from './anon-names.js?v=49';
+import { updateRemoteAudibility } from './audio-engine.js?v=51';
+import { CONFIG, getWorkerBase, setWorkerBase, normalizeWorkerUrl, DEFAULT_WORKER_URL } from './config.js?v=51';
+import { TURN_RETRY_MS, splitTurn } from './turn-policy.js?v=51';
+import { newSecret, deriveRoom, safetyCode, safetyCodeBridge, b64u, seal, open as openSealed, genP256KeyPair, sha256hex } from './crypto.js?v=51';
+import { hasPersonal, getPersonal, ensurePersonal, signWithDevice, signWithKey, personalLinkOf, fpOfPubRaw, getChatDeviceEcdh, rotatePersonal, encryptWithVault, decryptWithVault, adminSigner, resetIdentityCache } from './identity.js?v=51';
+import { inboxRegister, inboxRing, inboxRingState, inboxAck, inboxAnswer, inboxCancel, inboxMissed, inboxMissedAck, inboxRetire, InboxListener } from './inbox.js?v=51';
+import { kvGet, kvPut, kvAll, kvDel, wipeDatabase } from './store.js?v=51';
+import { Signaling } from './signaling.js?v=51';
+import { ROUTE_SHORT, readCounters, deriveSample, bridgeSample, CallRecorder, journalDigest, plural } from './callstats.js?v=51';
+import { renderLiveStats, renderCallsDashboard, renderCallsList, renderContactsList } from './stats-ui.js?v=51';
+import { anonName, randomAnonName } from './anon-names.js?v=51';
 import {
   startDevices,
   hasOtherDevices,
@@ -17,17 +18,17 @@ import {
   rotateWithDevices,
   openAdminLink,
   SYNC_SETTINGS,
-} from './devices.js?v=49';
-import { VQ_CHOICES, deviceClass, captureTier, tierConstraints, rxCap, parseCap, videoEncoding, QLEVELS, audioCodecOrder, videoCodecOrder, CLASS_TEXT, sdpFirstCodec, audioRoute, echoWanted } from './media-policy.js?v=49';
-import { ensurePushSub, loadMissed, updatePushUI, initPushUi } from './push-ui.js?v=49';
-import { refreshPersonalUI, startInboxListener, initNumberAdmin } from './number-admin.js?v=49';
-import { callPeer, contactsLoad, openContactMenu, peerName, rememberPeer, renderContacts, shareBackOn, syncLocal, touchPeer, initContacts } from './contacts.js?v=49';
-import { adaptLoad, applyCodecPrefs, onViewChange, reapplyMediaLoad, sendRxCap, showBridgeSafety, showSafety, viewHidden, watchDeviceLoad, initMediaLoad } from './media-load.js?v=49';
-import { applyQuality, noteCodecs, startStats, initCallStatsUi } from './call-stats-ui.js?v=49';
-import { activateBridge, playBridgeVoice, playBridgeVoice2, stopBridge, upgradeBridge2, initBridge } from './bridge.js?v=49';
-import { applyMicProcessing, attachMicToEngine, attachRemoteToEngine, ensureAudioEngine, isProcTrack, paintEchoState, paintMicTest, recoverRemoteAudio, refreshAudioRoute, setEchoMode, stopMeterLoop, stopMicTest, syncAudioParams, toggleMicTest, initAudioEngine } from './audio-engine.js?v=49';
+} from './devices.js?v=51';
+import { VQ_CHOICES, deviceClass, captureTier, tierConstraints, rxCap, parseCap, videoEncoding, QLEVELS, audioCodecOrder, videoCodecOrder, CLASS_TEXT, sdpFirstCodec, audioRoute, echoWanted } from './media-policy.js?v=51';
+import { ensurePushSub, loadMissed, updatePushUI, initPushUi } from './push-ui.js?v=51';
+import { refreshPersonalUI, startInboxListener, initNumberAdmin } from './number-admin.js?v=51';
+import { callPeer, contactsLoad, openContactMenu, peerName, rememberPeer, renderContacts, shareBackOn, syncLocal, touchPeer, initContacts } from './contacts.js?v=51';
+import { adaptLoad, applyCodecPrefs, onViewChange, reapplyMediaLoad, sendRxCap, showBridgeSafety, showSafety, viewHidden, watchDeviceLoad, initMediaLoad } from './media-load.js?v=51';
+import { applyQuality, noteCodecs, startStats, initCallStatsUi } from './call-stats-ui.js?v=51';
+import { activateBridge, playBridgeVoice, playBridgeVoice2, stopBridge, upgradeBridge2, initBridge, playout } from './bridge.js?v=51';
+import { applyMicProcessing, attachMicToEngine, attachRemoteToEngine, ensureAudioEngine, isProcTrack, paintEchoState, paintMicTest, recoverRemoteAudio, refreshAudioRoute, setEchoMode, stopMeterLoop, stopMicTest, syncAudioParams, toggleMicTest, initAudioEngine, syncVad } from './audio-engine.js?v=51';
 
-export const APP_VERSION = 49;
+export const APP_VERSION = 51;
 export const APP_BUILD = '2026-11-01';
 // Версия разработки пишется из одного места: главная (бейдж и подпись),
 // экран подготовки, карточка подключения в начале звонка.
@@ -42,7 +43,7 @@ export const setBtnIcon = (sel, name) => setUse((typeof sel === 'string' ? $(sel
 
 // Регистрация Service Worker для быстрого старта и работы PWA
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=49').catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=51').catch(() => {});
 }
 
 // Автообновление: если на сайте вышла новая версия, а браузер держит старую из кэша — перезагружаемся.
@@ -544,6 +545,8 @@ async function startLocal() {
         const proc = attachMicToEngine(t);
         proc.enabled = S.micOn && !S.deafened;
         S.local.addTrack(proc);
+        watchMicTrack(t);
+        listDevices().then((l) => (knownDevices = l));
       } else {
         S.local.addTrack(t);
       }
@@ -600,7 +603,16 @@ export async function setSendTrack(kind, track) {
   }
 }
 
-export async function switchDevice(kind, id) {
+// v50: переключения устройств идут строго по очереди (devicechange, ended и
+// выбор в настройках приходят почти одновременно).
+let deviceChain = Promise.resolve();
+export function switchDevice(kind, id) {
+  const run = deviceChain.then(() => doSwitchDevice(kind, id));
+  deviceChain = run.catch((e) => log('Переключение устройства: ' + (e?.message || e)));
+  return run;
+}
+
+async function doSwitchDevice(kind, id) {
   const micChanged = kind === 'mic' && id !== S.dev.mic;
   if (kind === 'mic') S.dev.mic = localStorage.zvMic = id;
   else S.dev.cam = localStorage.zvCam = id;
@@ -622,8 +634,60 @@ export async function switchDevice(kind, id) {
   if (k === 'audio') finalTrack.enabled = S.micOn && !S.deafened;
   S.local.addTrack(finalTrack);
   await setSendTrack(k, finalTrack);
+  if (k === 'audio') watchMicTrack(raw);
   refreshLocalView();
 }
+
+// v50: микрофон пропал (выдернули/отключили гарнитуру, ОС забрала устройство)
+// — трек получает 'ended' и сам не оживает. Открываем заново с повторами.
+// Свой track.stop() событие не вызывает, поэтому штатные остановки не мешают.
+function watchMicTrack(raw) {
+  raw?.addEventListener('ended', () => recoverMic('трек завершён'), { once: true });
+}
+let micRecovering = false;
+async function recoverMic(reason) {
+  if (micRecovering) return;
+  micRecovering = true;
+  const lost = S.rawAudioTrack;
+  log('Восстанавливаем микрофон: ' + reason);
+  try {
+    for (const delay of [300, 1000, 2000, 5000, 10000]) {
+      await new Promise((r) => setTimeout(r, delay));
+      // Микрофон уже заменён или звонок закончен — делать нечего.
+      if (S.rawAudioTrack !== lost || !localTrack('audio')) return;
+      await switchDevice('mic', S.dev.mic).catch(() => {});
+      if (S.rawAudioTrack !== lost && S.rawAudioTrack?.readyState === 'live') {
+        toast('Микрофон восстановлен');
+        return;
+      }
+    }
+    toast('Микрофон недоступен — проверьте устройство и выберите его в настройках', 8000);
+  } finally {
+    micRecovering = false;
+  }
+}
+
+// v50: Bluetooth/USB подключили или отключили.
+const deviceKey = (list, kind, id) => {
+  const d = list.find((x) => x.kind === kind && x.deviceId === (id || 'default')) || list.find((x) => x.kind === kind);
+  return d ? `${d.deviceId}|${d.groupId}|${d.label}` : '';
+};
+let knownDevices = [];
+const listDevices = () => navigator.mediaDevices.enumerateDevices().catch(() => []);
+async function onDevicesChanged() {
+  const before = knownDevices;
+  const now = await listDevices();
+  knownDevices = now;
+  // Выбранный динамик пропал — системный выход (выбор помним); вернулся — он.
+  const spkThere = !S.dev.spk || now.some((d) => d.kind === 'audiooutput' && d.deviceId === S.dev.spk);
+  $('#remote')?.setSinkId?.(spkThere ? S.dev.spk || '' : '').catch((e) => log('Динамик: ' + e.message));
+  if (!localTrack('audio') || !S.rawAudioTrack) return;
+  if (S.rawAudioTrack.readyState === 'ended') return recoverMic('устройство отключено');
+  // Сменилось устройство по умолчанию или вернулся выбранный микрофон.
+  const changed = before.length && deviceKey(before, 'audioinput', S.dev.mic) !== deviceKey(now, 'audioinput', S.dev.mic);
+  if (changed) await switchDevice('mic', S.dev.mic).catch(() => {});
+}
+S.onDevicesChanged = onDevicesChanged;
 
 async function toggleMic() {
   S.micOn = !S.micOn;
@@ -633,6 +697,7 @@ async function toggleMic() {
     const raw = await getTrack('audio');
     if (raw) {
       a = attachMicToEngine(raw);
+      watchMicTrack(raw);
       S.local.addTrack(a);
       await setSendTrack('audio', a);
     } else S.micOn = false;
@@ -645,6 +710,7 @@ async function toggleMic() {
 
 function toggleDeafen() {
   S.deafened = !S.deafened;
+  if (S.deafened) playout.flush();
   const a = localTrack('audio');
   if (a) a.enabled = S.micOn && !S.deafened;
   syncAudioParams();
@@ -886,6 +952,7 @@ function syncButtons() {
 function setPtt(active) {
   if (S.pttPressed === active) return;
   S.pttPressed = active;
+  syncVad();
   const btn = $('#cPtt');
   if (btn) {
     btn.classList.toggle('tx', active);
@@ -1014,6 +1081,7 @@ async function loadIce() {
   S.baseIce = servers;
   S.turnLoaded = false;
   S.turnDyn = false;
+  resetTurnState();
   S.hasTurn = false;
   S.turnInfo = st.length
     ? `TURN в резерве: ${st.length} ${plural(st.length, 'сервер', 'сервера', 'серверов')} из config — включится, только если прямой путь не встанет`
@@ -1031,37 +1099,41 @@ async function fetchTurnServers() {
   const out = [];
   const info = [];
   const jobs = [];
+  let failed = false; // временная ошибка (сеть, лимит) — стоит повторить
   if (CONFIG.TURN_CF_URL) {
     jobs.push(
       fetchJson(CONFIG.TURN_CF_URL)
         .then((j) => {
+          if (!j || j.rateLimited) failed = true;
           const l = (j?.iceServers ? [].concat(j.iceServers) : []).filter(isTurn);
           out.push(...l);
           info.push(l.length ? 'Cloudflare TURN: есть' : 'Cloudflare TURN: пусто');
         })
-        .catch(() => info.push('Cloudflare TURN недоступен'))
+        .catch(() => (failed = true) && info.push('Cloudflare TURN недоступен'))
     );
   }
   if (getWorkerBase()) {
     jobs.push(
       fetchJson(getWorkerBase().replace(/\/$/, '') + '/turn')
         .then((j) => {
+          if (!j || j.rateLimited) failed = true;
           const l = (j?.iceServers || []).filter(isTurn);
           out.push(...l);
           info.push(l.length ? 'Worker TURN: есть' : 'Worker: без TURN (только сигнал)');
         })
-        .catch(() => info.push('Worker: офлайн'))
+        .catch(() => (failed = true) && info.push('Worker: офлайн'))
     );
   }
   if (CONFIG.TURN_RESERVE_URL) {
     jobs.push(
       fetchJson(CONFIG.TURN_RESERVE_URL)
         .then((j) => {
+          if (!j || j.rateLimited) failed = true;
           const l = (j?.iceServers || []).filter(isTurn);
           out.push(...l);
           info.push(l.length ? 'Резерв Metered/Express: есть' : 'Резерв Metered/Express: пусто');
         })
-        .catch(() => info.push('Резерв Metered/Express недоступен'))
+        .catch(() => (failed = true) && info.push('Резерв Metered/Express недоступен'))
     );
   }
   const M = CONFIG.METERED;
@@ -1069,6 +1141,7 @@ async function fetchTurnServers() {
     jobs.push(
       fetchJson(`https://${M.domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(M.apiKey)}`)
         .then((j) => {
+          if (!j || j.rateLimited) failed = true;
           const l = []
             .concat(j || [])
             .filter(isTurn)
@@ -1076,58 +1149,104 @@ async function fetchTurnServers() {
           out.push(...l);
           info.push(l.length ? 'Metered: есть' : 'Metered: пусто');
         })
-        .catch(() => info.push('Metered недоступен'))
+        .catch(() => (failed = true) && info.push('Metered недоступен'))
     );
   }
   await Promise.all(jobs);
-  // v48: есть Cloudflare — остальные провайдеры не нужны
-  const cf = out
-    .map((s) => ({ ...s, urls: [].concat(s.urls).filter((u) => u.includes('turn.cloudflare.com') && !/:53(\?|$)/.test(u)) }))
-    .filter((s) => s.urls.length);
-  if (cf.length) out.splice(0, out.length, ...cf);
+  // v51: Cloudflare — первая очередь, остальные провайдеры не выбрасываем, а
+  // держим в резерве на случай, если через Cloudflare маршрут не встаёт.
+  const { primary, reserve } = splitTurn(out);
   S.turnDyn = out.length > 0;
   const stat = staticTurn();
   if (stat.length) {
-    out.push(...stat);
+    primary.push(...stat);
     info.push('статический из config: есть');
   }
   S.turnInfo = info.join(', ') || 'источники TURN не настроены';
-  return out;
+  return { primary, reserve, failed };
 }
 
 // Ленивая догрузка TURN: вызываем, только когда direct не встал вовремя,
 // соединение упало или пользователь сам выбрал режим «только TURN».
 // Звук в этот момент уже держит мост, поэтому медленный подъём TURN
 // не создаёт тишины. Повторные вызовы безопасны.
-async function ensureTurnLoaded(reason = '') {
-  if (S.audio.netMode === 'bridge') return false; // v40: «только мост» — без TURN по определению
-  if (S.turnLoaded || S.turnLoading) return S.hasTurn;
-  S.turnLoading = true;
-  try {
-    const turn = await fetchTurnServers();
-    if (!turn.length) {
-      S.turnLoaded = true; // не дёргаем источники впустую каждый раз
-      log('TURN недоступен (' + S.turnInfo + ') — остаёмся на direct + мост');
-      return false;
-    }
-    S.turnLoaded = true;
-    S.hasTurn = true;
-    const next = [...(S.stunOnlyIce || [{ urls: CONFIG.STUN }]), ...turn];
-    // Тот же набор уже в ICE (повторная эскалация) — ICE не перезапускаем:
-    // это сбросило бы идущие проверки relay-пар.
-    if (JSON.stringify(next) === JSON.stringify(S.ice || [])) return true;
-    S.ice = next;
-    if (S.pc) {
-      try {
-        S.pc.setConfiguration(mainPcConfig());
-        S.pc.restartIce();
-      } catch {}
-    }
-    log('Лениво добавлен TURN (' + (reason || 'по требованию') + '): ' + S.turnInfo);
-    return true;
-  } finally {
-    S.turnLoading = false;
+function ensureTurnLoaded(reason = '') {
+  if (S.audio.netMode === 'bridge') return Promise.resolve(false); // v40: «только мост» — без TURN по определению
+  if (S.turnLoaded) return Promise.resolve(S.hasTurn);
+  if (S.turnPromise) return S.turnPromise; // v51: все вызывающие ждут одну загрузку
+  const p = (S.turnPromise = loadTurn(reason).finally(() => {
+    if (S.turnPromise === p) S.turnPromise = null;
+  }));
+  return p;
+}
+
+async function loadTurn(reason) {
+  const gen = S.turnGen;
+  const res = await fetchTurnServers();
+  if (gen !== S.turnGen) return false; // пока ждали, начался другой звонок
+  if (!res.primary.length) {
+    // v51: «нет TURN» запоминаем только при честном пустом ответе.
+    if (res.failed) scheduleTurnRetry();
+    else S.turnLoaded = true;
+    log('TURN недоступен (' + S.turnInfo + ') — остаёмся на direct + мост');
+    return false;
   }
+  clearTimeout(S.turnRetryTimer);
+  S.turnLoaded = true;
+  S.hasTurn = true;
+  S.turnPrimary = res.primary;
+  S.turnReserve = res.reserve;
+  if (applyIce()) log('Добавлен TURN (' + (reason || 'по требованию') + '): ' + S.turnInfo);
+  return true;
+}
+
+function resetTurnState() {
+  clearTimeout(S.turnRetryTimer);
+  clearTimeout(S.reserveTimer);
+  S.turnGen = (S.turnGen || 0) + 1;
+  S.turnPromise = null;
+  S.turnRetry = 0;
+  S.turnTier = 1;
+  S.turnPrimary = [];
+  S.turnReserve = [];
+}
+
+function scheduleTurnRetry() {
+  if (S.turnRetry >= TURN_RETRY_MS.length) return;
+  const ms = TURN_RETRY_MS[S.turnRetry++];
+  clearTimeout(S.turnRetryTimer);
+  log(`Повторим запрос TURN через ${ms / 1000} с`);
+  S.turnRetryTimer = setTimeout(() => {
+    if (S.joined) ensureTurnLoaded('повтор после ошибки');
+  }, ms);
+}
+
+/** Собирает ICE-серверы по текущей очереди; true — набор изменился. */
+function applyIce() {
+  const next = [
+    ...(S.stunOnlyIce || [{ urls: CONFIG.STUN }]),
+    ...S.turnPrimary,
+    ...(S.turnTier > 1 ? S.turnReserve : []),
+  ];
+  // Тот же набор уже в ICE — ICE не перезапускаем: это сбросило бы проверки relay-пар.
+  if (JSON.stringify(next) === JSON.stringify(S.ice || [])) return false;
+  S.ice = next;
+  if (S.pc) {
+    try {
+      S.pc.setConfiguration(mainPcConfig());
+      // Рабочее соединение не трогаем (кроме режима «только TURN»).
+      if (S.pc.connectionState !== 'connected' || S.audio.netMode === 'relay') S.pc.restartIce();
+    } catch {}
+  }
+  return true;
+}
+
+function useTurnReserve(reason) {
+  if (S.turnTier > 1 || !S.turnReserve?.length || S.audio.netMode === 'bridge') return false;
+  S.turnTier = 2;
+  applyIce();
+  log('Подключаем резервные TURN: ' + reason);
+  return true;
 }
 
 const pcConfig = () => ({
@@ -1253,9 +1372,11 @@ async function join() {
   clearInterval(S.iceRefreshTimer);
   S.iceRefreshTimer = setInterval(async () => {
     if (!S.joined || !S.turnLoaded || !S.turnDyn) return; // статическому TURN обновлять нечего
-    const turn = await fetchTurnServers().catch(() => null);
-    if (!turn || !turn.length || !S.joined) return;
-    S.ice = [...(S.stunOnlyIce || [{ urls: CONFIG.STUN }]), ...turn];
+    const res = await fetchTurnServers().catch(() => null);
+    if (!res?.primary.length || !S.joined) return;
+    S.turnPrimary = res.primary;
+    S.turnReserve = res.reserve;
+    S.ice = [...(S.stunOnlyIce || [{ urls: CONFIG.STUN }]), ...res.primary, ...(S.turnTier > 1 ? res.reserve : [])];
     if (S.pc) {
       try { S.pc.setConfiguration(mainPcConfig()); } catch {}
       log('TURN-креды обновлены (профилактика истечения TTL)');
@@ -1567,18 +1688,41 @@ function setPeer(m) {
   } else if (S.audio.netMode !== 'bridge') {
     armTurnTimer('direct не встал за 6 секунд');
   }
+  if (S.audio.netMode !== 'bridge') armReserveTimer();
   clearTimeout(S.bridgeAutoTimer);
   if (S.audio.netMode === 'bridge') {
     activateBridge('Выбран режим прямого моста через сигнал (без TURN)');
   } else {
-    S.bridgeAutoTimer = setTimeout(() => {
-      if (!S.joined || !S.peer || S.bridgeActive) return;
-      const cs = S.pc?.connectionState;
-      if (cs !== 'connected') {
-        activateBridge('Прямой P2P заблокирован или нет TURN — включён авто-мост через сигнал');
-      }
-    }, 25000);
+    armBridgeTimer(Date.now(), 8000);
   }
+}
+
+// v51: мост не ждёт 25 с. Через 8 с без прогресса ICE включаем голос через
+// сигнал; если прямая пара уже найдена — даём дожать, но не дольше 15 с.
+// Поиск маршрута при этом продолжается, после connected мост отключается.
+function armBridgeTimer(started, ms) {
+  clearTimeout(S.bridgeAutoTimer);
+  S.bridgeAutoTimer = setTimeout(async () => {
+    const pc = S.pc;
+    if (!S.joined || !S.peer || S.bridgeActive || pc?.connectionState === 'connected') return;
+    const why = pc ? await directInProgress(pc) : '';
+    if (S.pc !== pc || S.bridgeActive || pc?.connectionState === 'connected') return;
+    const almost = why.startsWith('ICE уже') || why.startsWith('прямая пара');
+    if (almost && Date.now() - started < 15000) return armBridgeTimer(started, 2000);
+    activateBridge('Нет прогресса прямого соединения — включён авто-мост через сигнал');
+  }, ms);
+}
+
+// v51: CF-маршрут не встал за 10 с — добавляем резервных провайдеров.
+function armReserveTimer() {
+  clearTimeout(S.reserveTimer);
+  S.reserveTimer = setTimeout(async () => {
+    const pc = S.pc;
+    if (!S.joined || !S.peer || !pc || pc.connectionState === 'connected' || S.peerBridgeOnly || !remoteCandCount()) return;
+    const why = await directInProgress(pc);
+    if (S.pc !== pc || pc.connectionState === 'connected' || why) return;
+    if (useTurnReserve('основной TURN не дал маршрута за 10 с')) restartIce();
+  }, 10000);
 }
 
 // v40: лестница TURN смотрит на прогресс ICE, а не только на часы. До v40
@@ -2036,14 +2180,22 @@ function onPcState(pc) {
   } else if (s === 'disconnected') {
     progress(80, 'Связь моргнула, восстанавливаем маршрут…');
     S.restartTimer = setTimeout(
-      () => S.pc === pc && pc.connectionState !== 'connected' && restartIce(),
+      () => {
+        if (S.pc !== pc || pc.connectionState === 'connected') return;
+        restartIce();
+        // v51: разрыв затянулся — держим разговор мостом, не дожидаясь failed.
+        S.restartTimer = setTimeout(() => {
+          if (S.pc === pc && S.peer && pc.connectionState !== 'connected') activateBridge('Разрыв связи дольше 6 с — резервный аудио-мост');
+        }, 4000);
+      },
       2200
     );
   } else if (s === 'failed') {
     progress(80, 'Перезапуск ICE-маршрутов…');
     setTimeout(() => {
       if (S.pc && S.peer && S.pc.connectionState !== 'connected') activateBridge('Связь не восстановилась — резервный аудио-мост');
-    }, 12000);
+    }, 4000);
+    if (S.turnLoaded && S.hasTurn) useTurnReserve('ICE failed');
     // Звук уже держит мост — спокойно догружаем TURN и только потом restart.
     ensureTurnLoaded('ICE failed').finally(() => {
       if (S.pc === pc) restartIce();
@@ -2060,15 +2212,32 @@ function restartIce() {
   } catch {}
   armWatchdog(S.pc, S.polite ? 17000 : 11500);
 }
-// De-escalation при смене сети: новая сеть (Wi-Fi <-> LTE) может дать прямой
-// маршрут. v38: догруженный TURN (любой, в т. ч. статический) сбрасываем и
-// пробуем снова только direct; TURN вернётся лениво через 6 секунд, если
-// direct не встанет. Лимиты TURN тратятся только когда без него никак.
-function deescalateToDirect() {
-  if (!S.pc) return;
-  restartIce();
+// Смена сети. TURN из конфигурации не снимаем (v48): ICE сам предпочтёт прямой
+// путь. v51: события 'online' и 'change' приходят пачкой — обрабатываем один
+// раз; заново пробуем TURN и каналы сигнала, через 6 с проверяем результат.
+let netTimer = 0;
+let netCheckTimer = 0;
+function onNetworkChange(reason) {
+  clearTimeout(netTimer);
+  clearTimeout(netCheckTimer);
+  netTimer = setTimeout(() => {
+    if (!S.joined) return;
+    log('Смена сети: ' + reason);
+    S.turnRetry = 0;
+    if (!S.turnLoaded) ensureTurnLoaded('смена сети');
+    S.sig?.kick();
+    if (!S.pc || !S.peer) return;
+    const pc = S.pc;
+    restartIce();
+    netCheckTimer = setTimeout(() => {
+      if (S.pc !== pc || pc.connectionState === 'connected') return;
+      useTurnReserve('связь не вернулась после смены сети');
+      restartIce();
+    }, 6000);
+  }, 800);
 }
-window.addEventListener('online', () => S.pc && S.callStart && deescalateToDirect());
+window.addEventListener('online', () => onNetworkChange('снова в сети'));
+window.addEventListener('offline', () => S.joined && log('Сеть пропала — ждём возвращения'));
 if (navigator.connection) {
   // v40: 'change' приходит и на любое колебание rtt/downlink/effectiveType
   // (в мобильной сети — постоянно), а каждый вызов делал ICE restart и
@@ -2079,10 +2248,7 @@ if (navigator.connection) {
     const t = navigator.connection.type;
     if (t === netType) return;
     netType = t;
-    if (S.pc && S.callStart) {
-      log('Смена типа сети (' + (t || '?') + ') — обновляем ICE маршруты');
-      deescalateToDirect();
-    }
+    onNetworkChange('тип сети: ' + (t || '?'));
   });
 }
 
@@ -3014,6 +3180,7 @@ export async function hangup() {
   S.joined = false;
   clearInterval(S.helloTimer);
   clearInterval(S.iceRefreshTimer);
+  resetTurnState();
   S.log = [];
   S.via = {};
   if (S.screenTrack) {

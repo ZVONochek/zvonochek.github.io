@@ -1,8 +1,8 @@
-import { micEnabled, voiceRoute } from './audio-route.js?v=49';
+import { micEnabled, voiceRoute } from './audio-route.js?v=51';
 // audio-engine.js — Аудио-движок (Web Audio: громкость 0–200 %, VAD, компрессор, проверка микрофона) и эхоподавление «Авто»
 // v44: вынесено из app.js без изменения логики (строки 450–1020 v43).
-import { audioRoute, echoWanted } from './media-policy.js?v=49';
-import { $, S, audioC, localTrack, log, route, setSendTrack, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=49';
+import { audioRoute, echoWanted } from './media-policy.js?v=51';
+import { $, S, audioC, localTrack, log, route, setSendTrack, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=51';
 
 // ---------- Аудио-движок Discord (Web Audio API: 0-200% Gain, VAD, Compressor, Loopback) ----------
 export function ensureAudioEngine() {
@@ -51,6 +51,7 @@ export function ensureAudioEngine() {
     S.micGainNode.connect(S.micAnalyser);
     S.micAnalyser.connect(S.gateGainNode);
     S.gateGainNode.connect(S.procDest);
+    loadVadWorklet(ctx);
 
     // Цепочка обработки входящего голоса собеседника (0-200% + компрессор четкости)
     S.remoteCompNode = ctx.createDynamicsCompressor();
@@ -77,6 +78,69 @@ export function ensureAudioEngine() {
   return S.audioCtx;
 }
 
+
+// v50: гейт в AudioWorklet (vad-worklet.js). Пока модуль грузится или если
+// браузер его не умеет — запасной гейт на таймере 20 мс (без предбуфера).
+function loadVadWorklet(ctx) {
+  if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return startFallbackGate();
+  startFallbackGate();
+  ctx.audioWorklet
+    .addModule('./vad-worklet.js?v=51')
+    .then(() => {
+      const node = new AudioWorkletNode(ctx, 'zv-vad', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
+      node.port.onmessage = (e) => onSpeaking(!!e.data.speaking);
+      node.connect(S.gateGainNode);
+      S.micAnalyser.disconnect(S.gateGainNode);
+      S.micAnalyser.connect(node);
+      clearInterval(S.gateTimer);
+      S.gateGainNode.gain.cancelScheduledValues(ctx.currentTime);
+      S.gateGainNode.gain.value = 1;
+      S.vadNode = node;
+      syncVad();
+    })
+    .catch((e) => log('AudioWorklet недоступен, гейт на таймере: ' + (e?.message || e)));
+}
+
+export function syncVad() {
+  if (!S.vadNode) return;
+  const mode = S.audio.inputMode;
+  S.vadNode.port.postMessage({
+    mode,
+    gate: S.audio.vadGate,
+    enabled: !!S.micOn && !S.deafened,
+    ptt: !!S.pttPressed,
+    // Предбуфер нужен там, где начало слова решает детектор: «по голосу» и мост.
+    preRollMs: mode === 'vad' || (mode === 'open' && S.bridgeActive) ? 100 : 0,
+  });
+}
+
+function onSpeaking(on) {
+  const was = S.isSpeaking;
+  S.isSpeaking = on;
+  $('#cMic')?.classList.toggle('speaking', on);
+  if (on && !was) S.onSpeechStart?.(); // мост 1.0 начинает запись сразу
+}
+
+function startFallbackGate() {
+  if (S.gateTimer) return;
+  const buf = new Float32Array(512);
+  S.gateTimer = setInterval(() => {
+    if (!S.micAnalyser || S.rawAudioTrack?.readyState !== 'live') return;
+    const mode = S.audio.inputMode;
+    if (mode === 'open' && !S.bridgeActive) return; // гейт не нужен — не тратим CPU
+    S.micAnalyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const db = 10 * Math.log10(sum / buf.length + 1e-10);
+    const now = Date.now();
+    const threshold = mode === 'open' ? -55 : S.audio.vadGate;
+    if (db >= threshold) S.vadHoldUntil = now + 400;
+    const voice = mode === 'ptt' ? S.pttPressed : now < S.vadHoldUntil;
+    const enabled = S.micOn && !S.deafened;
+    onSpeaking(enabled && voice);
+    S.gateGainNode.gain.setTargetAtTime(enabled && (mode === 'open' || voice) ? 1 : 0, S.audioCtx.currentTime, 0.008);
+  }, 20);
+}
 
 // Куда реально звучит собеседник: через WebAudio-граф (громкость 0-200%),
 // а если граф недоступен/уснул — напрямую через элемент <video id="remote">
@@ -269,6 +333,7 @@ export function syncAudioParams() {
   syncMicPath();
   const mic = localTrack('audio');
   if (mic) mic.enabled = micEnabled(S.micOn, S.deafened);
+  syncVad();
 
   if (S.hpFilter) S.hpFilter.frequency.value = S.audio.noise ? 85 : 20;
   if (S.micGainNode) S.micGainNode.gain.value = S.audio.micVol / 100;
@@ -337,60 +402,22 @@ export function startMeterLoop() {
     const qaVis = !$('#quickAudioPop')?.classList.contains('hidden');
     const modalVis = !$('#modal')?.classList.contains('hidden');
     const barsVis = !hiddenOrLocked && (prejoinVis || qaVis || modalVis);
-    const needVadOrBridge = S.audio.inputMode !== 'open' || S.bridgeActive || S.testingMic;
 
-    // 1. Анализ локального микрофона
-    if (S.micAnalyser && S.rawAudioTrack && S.rawAudioTrack.readyState === 'live') {
-      if (!barsVis && !needVadOrBridge) {
-        // В режиме открытого микрофона во время звонка без открытых шкал не тратим CPU на FFT
-        S.isSpeaking = S.micOn && !S.deafened;
-        if (S.gateGainNode && S.audioCtx) {
-          S.gateGainNode.gain.setTargetAtTime(S.isSpeaking ? 1 : 0, S.audioCtx.currentTime, 0.07);
-        }
-      } else {
-        S.micAnalyser.getFloatTimeDomainData(buf);
-        let sum = 0;
-        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-        const rms = Math.sqrt(sum / buf.length);
-        const db = rms > 0.00001 ? Math.max(-75, Math.min(0, 20 * Math.log10(rms))) : -75;
-        const pct = Math.max(0, Math.min(100, ((db + 75) / 60) * 100));
-
-        if (barsVis) {
-          for (const id of ['#pVadBar', '#qaVadBar', '#sVadBar']) {
-            const el = $(id);
-            if (el) el.style.width = (S.micOn && !S.deafened ? pct : 0) + '%';
-          }
-          if (prejoinVis && $('#pDbVal')) {
-            $('#pDbVal').textContent = db <= -74 ? '-∞ дБ' : Math.round(db) + ' дБ';
-          }
-        }
-
-        const now = Date.now();
-        let pass = false;
-        if (!S.micOn || S.deafened) {
-          pass = false;
-        } else if (S.audio.inputMode === 'open') {
-          pass = true;
-          S.isSpeaking = db > -55;
-        } else if (S.audio.inputMode === 'ptt') {
-          pass = S.pttPressed;
-        } else {
-          if (db >= S.audio.vadGate) {
-            S.vadHoldUntil = now + 900;
-          } else if (db >= S.audio.vadGate - 7 && now < S.vadHoldUntil) {
-            S.vadHoldUntil = now + 300;
-          }
-          pass = now < S.vadHoldUntil;
-        }
-        if (S.audio.inputMode !== 'open') S.isSpeaking = pass;
-        if (S.gateGainNode && S.audioCtx) {
-          S.gateGainNode.gain.setTargetAtTime(pass ? 1 : 0, S.audioCtx.currentTime, 0.07);
-        }
-        if (!hiddenOrLocked) {
-          $('#cMic')?.classList.toggle('speaking', S.isSpeaking && S.micOn && !S.deafened);
-          if (prejoinVis) $('#preAvatarRing')?.classList.toggle('speaking', S.isSpeaking);
-        }
+    // 1. Шкала уровня микрофона. Гейт и признак речи — в vad-worklet.js.
+    syncVad();
+    if (barsVis && S.micAnalyser && S.rawAudioTrack?.readyState === 'live') {
+      S.micAnalyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      const db = rms > 0.00001 ? Math.max(-75, Math.min(0, 20 * Math.log10(rms))) : -75;
+      const pct = Math.max(0, Math.min(100, ((db + 75) / 60) * 100));
+      for (const id of ['#pVadBar', '#qaVadBar', '#sVadBar']) {
+        const el = $(id);
+        if (el) el.style.width = (S.micOn && !S.deafened ? pct : 0) + '%';
       }
+      if (prejoinVis && $('#pDbVal')) $('#pDbVal').textContent = db <= -74 ? '-∞ дБ' : Math.round(db) + ' дБ';
+      if (prejoinVis) $('#preAvatarRing')?.classList.toggle('speaking', S.isSpeaking);
     }
 
     // 2. Индикация голоса собеседника (только когда аватар собеседника реально виден на экране!)
@@ -603,6 +630,7 @@ export function initAudioEngine() {
     navigator.mediaDevices?.addEventListener?.('devicechange', () => {
       clearTimeout(routeTimer);
       routeTimer = setTimeout(async () => {
+        await S.onDevicesChanged?.(); // v50: микрофон/динамик гарнитуры
         if (!(await refreshAudioRoute())) return;
         syncAudioParams();
         if (S.rawAudioTrack?.readyState !== 'live') return;
