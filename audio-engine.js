@@ -1,7 +1,8 @@
+import { micEnabled, voiceRoute } from './audio-route.js?v=49';
 // audio-engine.js — Аудио-движок (Web Audio: громкость 0–200 %, VAD, компрессор, проверка микрофона) и эхоподавление «Авто»
 // v44: вынесено из app.js без изменения логики (строки 450–1020 v43).
-import { audioRoute, echoWanted } from './media-policy.js?v=48';
-import { $, S, audioC, localTrack, log, route, setSendTrack, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=48';
+import { audioRoute, echoWanted } from './media-policy.js?v=49';
+import { $, S, audioC, localTrack, log, route, setSendTrack, setBtnIcon, setUse, switchDevice, toast } from './app.js?v=49';
 
 // ---------- Аудио-движок Discord (Web Audio API: 0-200% Gain, VAD, Compressor, Loopback) ----------
 export function ensureAudioEngine() {
@@ -98,19 +99,37 @@ export const VOLUME_LOCKED = (() => {
 export function updateRemoteAudibility() {
   const vid = $('#remote');
   if (!vid) return;
-  // v48: по умолчанию голос играет медиаэлемент (его видит эхоподавление);
-  // Web Audio — только для усиления выше 100 %. Мосту нужен выход графа.
-  const viaEngine = !VOLUME_LOCKED && S.audio.peerVol > 100 && !!(S.audioCtx && S.audioCtx.state === 'running' && S.remoteSource);
+  // v49: маршрут выбирает voiceRoute(), медиаэлемент — по умолчанию (его видит AEC).
+  const r = voiceRoute({
+    bridge: S.bridgeActive, peerBridge: S.peerBridgeOnly || S.peerBridgeAck,
+    connected: S.pc?.connectionState === 'connected', deafened: S.deafened,
+    engineReady: !!(S.audioCtx?.state === 'running' && S.remoteSource),
+    volumeLocked: VOLUME_LOCKED, vol: S.audio.peerVol, comp: S.audio.comp,
+  });
+  if (S.remoteSource) {
+    try { S.remoteSource.disconnect(); } catch {}
+    if (r.rtcToGraph) S.remoteSource.connect(S.remoteCompNode);
+  }
   if (S.remoteAnalyser) {
     try {
-      if (viaEngine || S.bridgeActive) S.remoteAnalyser.connect(S.audioCtx.destination);
+      if (r.graphOut) S.remoteAnalyser.connect(S.audioCtx.destination);
       else S.remoteAnalyser.disconnect(S.audioCtx.destination);
     } catch {}
   }
-  if (S.dev.spk) vid.setSinkId?.(S.dev.spk).catch(() => {});
-  document.querySelectorAll('#tiles video').forEach((v) => (v.muted = !!S.deafened));
-  vid.muted = viaEngine || !!S.deafened;
-  if (!vid.muted) vid.volume = Math.min(1, S.audio.peerVol / 100);
+  const spk = S.dev.spk || '';
+  if (spk) vid.setSinkId?.(spk).catch((e) => log('Динамик: ' + e.message));
+  if (S.audioCtx?.setSinkId && (S.audioCtx.zvSink || '') !== spk) {
+    S.audioCtx.zvSink = spk;
+    S.audioCtx.setSinkId(spk).catch((e) => log('Динамик (Web Audio): ' + e.message));
+  }
+  const vol = Math.min(1, S.audio.peerVol / 100);
+  document.querySelectorAll('#tiles video').forEach((v) => {
+    v.muted = !!S.deafened;
+    if (!VOLUME_LOCKED) v.volume = vol;
+    if (spk) v.setSinkId?.(spk).catch(() => {});
+  });
+  vid.muted = r.elementMuted;
+  if (!vid.muted) vid.volume = vol;
 }
 
 // Видео собеседника. На вертикальном экране вертикальное видео близких
@@ -248,6 +267,8 @@ export function persistSoon() {
 export function syncAudioParams() {
   persistSoon();
   syncMicPath();
+  const mic = localTrack('audio');
+  if (mic) mic.enabled = micEnabled(S.micOn, S.deafened);
 
   if (S.hpFilter) S.hpFilter.frequency.value = S.audio.noise ? 85 : 20;
   if (S.micGainNode) S.micGainNode.gain.value = S.audio.micVol / 100;

@@ -77,7 +77,7 @@ if (API) {
         if (sess.videoEl) {
           // v48: звук играет сама плитка
           sess.videoEl.muted = API.isDeafened();
-          sess.videoEl.volume = API.isDeafened() ? 0 : Math.min(1, API.peerVol() / 100);
+          sess.videoEl.volume = Math.min(1, API.peerVol() / 100);
           sess.videoEl.srcObject = sess.remote;
           sess.videoEl.play().catch(() => {});
         }
@@ -267,6 +267,7 @@ if (API) {
       if (sess) closeSession(sess);
     },
     refreshTracks,
+    closeAll: () => [...sessions.values()].forEach(closeSession),
     // Для отладки из консоли
     _sessions: sessions,
   });

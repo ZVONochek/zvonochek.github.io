@@ -1,10 +1,10 @@
 // bridge.js — Аварийный аудио-мост через сигналинг (1.0 MediaRecorder, 2.0 WebCodecs Opus)
 // v44: вынесено из app.js без изменения логики (строки 1829–2199 v43).
-import { b64u } from './crypto.js?v=48';
-import { showBridgeSafety, showSafety } from './media-load.js?v=48';
-import { startStats } from './call-stats-ui.js?v=48';
-import { $, APP_VERSION, S, beep, countRoute, log, rosterCount, sysMsg, toast, updateStatus, webCodecsBridgeSupported } from './app.js?v=48';
-import { ensureAudioEngine, liveProcTrack, syncAudioParams } from './audio-engine.js?v=48';
+import { b64u } from './crypto.js?v=49';
+import { showBridgeSafety, showSafety } from './media-load.js?v=49';
+import { startStats } from './call-stats-ui.js?v=49';
+import { $, APP_VERSION, S, beep, countRoute, log, rosterCount, sysMsg, toast, updateStatus, webCodecsBridgeSupported } from './app.js?v=49';
+import { ensureAudioEngine, liveProcTrack, syncAudioParams } from './audio-engine.js?v=49';
 
 // ---------- Аварийный Аудио-Мост через Сигналинг (работает вообще без TURN и без UDP!) ----------
 export function activateBridge(reason = 'Активирован аудио-мост через сигналинг') {
@@ -254,7 +254,7 @@ export function scheduleDecodedBridgeFrame(data) {
 export async function playBridgeVoice2(m) {
   if (S.deafened || !m.b64) return;
   // v48: при живом P2P мост молчит; опоздавшие пакеты отбрасываем
-  if (S.pc?.connectionState === 'connected' && S.audio.netMode !== 'bridge') return;
+  if (S.pc?.connectionState === 'connected' && S.audio.netMode !== 'bridge' && !S.peerBridgeOnly) return;
   if (S.peer && m.ts < S.peer.voiceTs) return;
   if (S.peer) S.peer.voiceTs = m.ts;
   if (typeof AudioDecoder === 'undefined') return; // мы бы и не заявили bc=1
@@ -343,7 +343,7 @@ export function startBridgeRecorderV1() {
 export async function playBridgeVoice(m) {
   if (S.deafened || !m.b64) return;
   // v48: при живом P2P мост молчит; опоздавшие пакеты отбрасываем
-  if (S.pc?.connectionState === 'connected' && S.audio.netMode !== 'bridge') return;
+  if (S.pc?.connectionState === 'connected' && S.audio.netMode !== 'bridge' && !S.peerBridgeOnly) return;
   if (S.peer && m.ts < S.peer.voiceTs) return;
   if (S.peer) S.peer.voiceTs = m.ts;
   // Если мы получили голосовой пакет по мосту, значит собеседник говорит через мост
